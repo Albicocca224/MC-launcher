@@ -1,3 +1,21 @@
 node_modules/
 dist/
+out/
+release/
+coverage/
+*.tsbuildinfo
 .env
+.env.*
+!.env.example
+
+# Gradle (guard mod)
+mods/guard/.gradle/
+mods/guard/build/
+mods/guard/run/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

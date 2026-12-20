@@ -1,0 +1,34 @@
+{
+  "name": "mc-launcher",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "typecheck": "pnpm build:shared && pnpm -r typecheck",
+    "test": "pnpm build:shared && pnpm -r test",
+    "build": "pnpm -r build",
+    "dev:db": "docker compose -f infra/docker-compose.dev.yml up -d",
+    "dev:backend": "pnpm --filter @mc/backend dev",
+    "dev:admin": "pnpm --filter @mc/admin dev",
+    "dev:launcher": "pnpm --filter @mc/launcher dev",
+    "build:shared": "pnpm --filter @mc/shared build",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.0.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  }
+}

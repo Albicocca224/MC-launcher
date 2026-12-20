@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+**/out
+**/release
+.git
+.env
+mods/guard/build
+mods/guard/.gradle
