@@ -6,6 +6,7 @@ import type { GameStatus, Profile } from '../preload/api';
 import { AuthClient, AuthError, SessionStore, type StoredSession } from './auth';
 import { installGame } from './game/install';
 import { startGame } from './game/launch';
+import { fetchManifest, syncModpack } from './game/modpack';
 import { currentPlatform } from './game/types';
 import { clampRam, loadSettings, maxRamMb, MIN_RAM_MB, saveSettings } from './settings';
 
@@ -106,13 +107,25 @@ handle('game:play', async () => {
 
     const settings = await loadSettings(settingsFile);
     const platform = currentPlatform();
+    sendStatus({ state: 'installing', message: 'Checking for updates', fraction: 0 });
+    const manifest = await fetchManifest(launcherConfig.backendUrl);
     const game = await installGame({
       dataDir,
-      mcVersion: launcherConfig.minecraftVersion,
-      loaderVersion: launcherConfig.fabricLoaderVersion,
+      mcVersion: manifest.minecraftVersion,
+      loaderVersion: manifest.fabricLoaderVersion,
       platform,
       onProgress: (p) => sendStatus({ state: 'installing', ...p }),
     });
+
+    const removed = await syncModpack(manifest, gameDir, {
+      onProgress: (p) =>
+        sendStatus({
+          state: 'installing',
+          message: `Updating modpack (${p.doneFiles}/${p.totalFiles})`,
+          fraction: p.totalFiles ? p.doneFiles / p.totalFiles : 1,
+        }),
+    });
+    if (removed.length > 0) console.log('Removed files not in the modpack:', removed);
 
     sendStatus({ state: 'installing', message: 'Starting Minecraft', fraction: 1 });
     const child = await startGame({

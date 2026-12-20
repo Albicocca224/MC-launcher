@@ -9,7 +9,5 @@ export const launcherConfig = {
   /** Minecraft server address players connect to ("host" or "host:port"). */
   serverAddress: 'play.example.com',
   discordUrl: 'https://discord.gg/your-invite',
-  /** Fallback game versions; the modpack manifest from the backend overrides these (step 5). */
-  minecraftVersion: '1.21.1',
-  fabricLoaderVersion: '0.19.5',
+  // Minecraft and Fabric versions come from the modpack manifest (set them in the admin panel).
 };

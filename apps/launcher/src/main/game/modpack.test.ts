@@ -1,0 +1,67 @@
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Manifest } from '@mc/shared';
+import { describe, expect, it } from 'vitest';
+import { fetchManifest, syncModpack } from './modpack';
+
+const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+
+function serve(files: Record<string, string>) {
+  return (async (url: string) =>
+    files[url] === undefined
+      ? new Response('missing', { status: 404 })
+      : new Response(files[url])) as unknown as typeof fetch;
+}
+
+const manifest: Manifest = {
+  version: 3,
+  minecraftVersion: '1.21.1',
+  fabricLoaderVersion: '0.19.5',
+  files: [
+    { path: 'mods/cobblemon.jar', sha256: sha256('cobble'), size: 6, url: 'https://s/1' },
+    { path: 'config/cobblemon/main.json', sha256: sha256('{}'), size: 2, url: 'https://s/2' },
+  ],
+};
+
+describe('syncModpack', () => {
+  it('downloads the pack and removes mods that are not in it', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'game-'));
+    await mkdir(join(dir, 'mods', 'sub'), { recursive: true });
+    await writeFile(join(dir, 'mods', 'xray.jar'), 'cheat');
+    await writeFile(join(dir, 'mods', 'sub', 'hidden.jar'), 'cheat');
+    await mkdir(join(dir, 'config'), { recursive: true });
+    await writeFile(join(dir, 'config', 'player-setting.json'), 'keep me');
+
+    const removed = await syncModpack(manifest, dir, {
+      fetchFn: serve({ 'https://s/1': 'cobble', 'https://s/2': '{}' }),
+    });
+
+    expect(removed.sort()).toEqual(['mods/sub/hidden.jar', 'mods/xray.jar']);
+    expect(await readFile(join(dir, 'mods', 'cobblemon.jar'), 'utf8')).toBe('cobble');
+    expect(await readFile(join(dir, 'config', 'cobblemon', 'main.json'), 'utf8')).toBe('{}');
+    // Only mods/ is strict; other config files are left alone.
+    expect(existsSync(join(dir, 'config', 'player-setting.json'))).toBe(true);
+    expect(await readFile(join(dir, 'modpack-version.txt'), 'utf8')).toBe('3');
+  });
+
+  it('replaces a modified mod', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'game-'));
+    await mkdir(join(dir, 'mods'), { recursive: true });
+    await writeFile(join(dir, 'mods', 'cobblemon.jar'), 'tampered');
+    await syncModpack(manifest, dir, {
+      fetchFn: serve({ 'https://s/1': 'cobble', 'https://s/2': '{}' }),
+    });
+    expect(await readFile(join(dir, 'mods', 'cobblemon.jar'), 'utf8')).toBe('cobble');
+  });
+});
+
+describe('fetchManifest', () => {
+  it('rejects paths that escape the game folder', async () => {
+    const bad = { ...manifest, files: [{ ...manifest.files[0]!, path: 'mods/../../evil.exe' }] };
+    const fetchFn = (async () => Response.json(bad)) as unknown as typeof fetch;
+    await expect(fetchManifest('https://s', fetchFn)).rejects.toThrow(/invalid modpack file/);
+  });
+});
