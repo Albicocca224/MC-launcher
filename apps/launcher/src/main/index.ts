@@ -16,7 +16,11 @@ const dataDir = app.getPath('userData');
 const gameDir = join(dataDir, 'instance'); // mods, config, saves, screenshots...
 const settingsFile = join(dataDir, 'settings.json');
 
-const auth = new AuthClient(launcherConfig.backendUrl);
+// In `pnpm dev:launcher`, .env.development can point the launcher at your local backend/server.
+const backendUrl = import.meta.env.MAIN_VITE_BACKEND_URL || launcherConfig.backendUrl;
+const serverAddress = import.meta.env.MAIN_VITE_SERVER_ADDRESS || launcherConfig.serverAddress;
+
+const auth = new AuthClient(backendUrl);
 const sessions = new SessionStore(join(dataDir, 'session.dat'), {
   isAvailable: () => safeStorage.isEncryptionAvailable(),
   encrypt: (text) => safeStorage.encryptString(text),
@@ -109,7 +113,7 @@ handle('game:play', async () => {
     const settings = await loadSettings(settingsFile);
     const platform = currentPlatform();
     sendStatus({ state: 'installing', message: 'Checking for updates', fraction: 0 });
-    const manifest = await fetchManifest(launcherConfig.backendUrl);
+    const manifest = await fetchManifest(backendUrl);
     const game = await installGame({
       dataDir,
       mcVersion: manifest.minecraftVersion,
@@ -135,10 +139,10 @@ handle('game:play', async () => {
     const child = await startGame({
       game,
       gameDir,
-      yggdrasilUrl: `${launcherConfig.backendUrl}/api/yggdrasil`,
+      yggdrasilUrl: `${backendUrl}/api/yggdrasil`,
       session,
       ramMb: settings.ramMb,
-      serverAddress: launcherConfig.serverAddress,
+      serverAddress,
       platform,
       launcherName: 'mc-launcher',
       launcherVersion: app.getVersion(),

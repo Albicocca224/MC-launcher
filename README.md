@@ -62,12 +62,12 @@ pnpm dev:backend                               # API on http://localhost:3000
 pnpm dev:admin                                 # admin panel on http://localhost:5173/admin/
 ```
 
-To try the launcher against your local backend, set `backendUrl: 'http://localhost:3000'` in
-`apps/launcher/launcher.config.ts` (don't commit that), create an invite in the admin panel, then:
+To try the launcher, create an invite in the admin panel, then run `pnpm dev:launcher`. In dev
+mode it uses `apps/launcher/.env.development`, so it talks to `http://localhost:3000` and joins
+`localhost` without you editing `launcher.config.ts`.
 
-```bash
-pnpm dev:launcher                              # opens the launcher window
-```
+**Full end-to-end test on Windows** (local Fabric server with authlib-injector and the guard
+mod, then log in and join): follow [docs/local-testing.md](docs/local-testing.md).
 
 **Checks** (the same ones CI runs, run them before pushing):
 
