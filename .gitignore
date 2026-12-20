@@ -24,3 +24,7 @@ Thumbs.db
 # Production data on the VPS
 infra/backups/
 infra/minecraft/
+!apps/launcher/.env.development
+
+# Local test Minecraft server (scripts/setup-local-server.ps1)
+local-server/
