@@ -14,6 +14,7 @@ import { toDashed, toUnsigned } from '../lib/uuid.js';
 import { verifyCredentials } from '../services/accounts.js';
 import { audit } from '../services/audit.js';
 import { createInvite, isInviteUsable } from '../services/invites.js';
+import type { ModpackStore } from '../services/modpack.js';
 import { findTokenUser, issueToken, revokeAllTokens, revokeToken } from '../services/tokens.js';
 
 export const ADMIN_COOKIE = 'admin_session';
@@ -25,7 +26,10 @@ declare module 'fastify' {
   }
 }
 
-export async function adminRoutes(app: FastifyInstance, deps: { db: Db; secureCookies: boolean }) {
+export async function adminRoutes(
+  app: FastifyInstance,
+  deps: { db: Db; secureCookies: boolean; modpack: ModpackStore },
+) {
   const { db } = deps;
   const cookieOptions = {
     path: '/api/admin',
@@ -204,6 +208,66 @@ export async function adminRoutes(app: FastifyInstance, deps: { db: Db; secureCo
       await audit(db, req.admin!.id, 'invite.revoke', { type: 'invite', id: req.params.id });
       return reply.code(204).send();
     });
+
+    // ---- Modpack ----
+
+    protectedApp.get('/modpack', async () => ({
+      state: await deps.modpack.state(),
+      files: await deps.modpack.files(),
+    }));
+
+    // Uploads are sent as the raw file body; we stream them to disk.
+    protectedApp.addContentTypeParser('application/octet-stream', (_req, payload, done) =>
+      done(null, payload),
+    );
+
+    protectedApp.put<{ Querystring: { path?: string } }>(
+      '/modpack/files',
+      { bodyLimit: 300 * 1024 * 1024 },
+      async (req) => {
+        if (!req.headers['content-type']?.startsWith('application/octet-stream')) {
+          throw Errors.badRequest('Send the file with Content-Type: application/octet-stream.');
+        }
+        const path = req.query.path ?? '';
+        const file = await deps.modpack.putFile(path, req.body as import('node:stream').Readable);
+        await audit(
+          db,
+          req.admin!.id,
+          'modpack.upload',
+          { type: 'file', id: path },
+          {
+            sha256: file.sha256,
+            size: file.size,
+          },
+        );
+        return file;
+      },
+    );
+
+    protectedApp.delete<{ Querystring: { path?: string } }>(
+      '/modpack/files',
+      async (req, reply) => {
+        const path = req.query.path ?? '';
+        await deps.modpack.deleteFile(path);
+        await audit(db, req.admin!.id, 'modpack.delete', { type: 'file', id: path });
+        return reply.code(204).send();
+      },
+    );
+
+    protectedApp.put<{ Body: { minecraftVersion?: unknown; fabricLoaderVersion?: unknown } }>(
+      '/modpack/versions',
+      async (req) => {
+        const state = await deps.modpack.setVersions(
+          req.body?.minecraftVersion,
+          req.body?.fabricLoaderVersion,
+        );
+        await audit(db, req.admin!.id, 'modpack.versions', undefined, {
+          minecraftVersion: state.minecraftVersion,
+          fabricLoaderVersion: state.fabricLoaderVersion,
+        });
+        return state;
+      },
+    );
 
     // ---- Audit log ----
 

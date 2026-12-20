@@ -10,14 +10,17 @@ import { ApiError } from './lib/errors.js';
 import { Signer } from './lib/signing.js';
 import { adminRoutes } from './routes/admin.js';
 import { authRoutes } from './routes/auth.js';
+import { modpackRoutes } from './routes/modpack.js';
 import { yggdrasilRoutes } from './routes/yggdrasil.js';
 import { JoinStore } from './services/joins.js';
+import { ModpackStore } from './services/modpack.js';
 
 export type AppConfig = Pick<
   Config,
   'logLevel' | 'signingPrivateKey' | 'serverName' | 'publicUrl' | 'trustProxy'
 > &
-  Partial<Pick<Config, 'adminDir'>>;
+  Partial<Pick<Config, 'adminDir'>> &
+  Pick<Config, 'modpackDir'>;
 
 export interface AppDeps {
   config: AppConfig;
@@ -81,9 +84,16 @@ export async function buildApp({ config, db }: AppDeps): Promise<FastifyInstance
     publicUrl: config.publicUrl,
   });
   await app.register(authRoutes, { prefix: '/api/auth', db });
+  const modpack = new ModpackStore(db, config.modpackDir);
+  await app.register(modpackRoutes, {
+    prefix: '/api/modpack',
+    modpack,
+    publicUrl: config.publicUrl,
+  });
   await app.register(adminRoutes, {
     prefix: '/api/admin',
     db,
+    modpack,
     // Cookies are https-only in production; plain http is allowed for local dev.
     secureCookies: config.publicUrl.startsWith('https://'),
   });

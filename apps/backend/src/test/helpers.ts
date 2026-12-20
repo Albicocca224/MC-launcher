@@ -1,4 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.js';
 import { createDb, type Db } from '../db.js';
@@ -34,6 +37,7 @@ export async function createTestApp(): Promise<TestContext> {
       serverName: 'Test Server',
       publicUrl: 'http://localhost:3000',
       trustProxy: false,
+      modpackDir: mkdtempSync(join(tmpdir(), 'modpack-')),
     },
   });
   return { app, db };
@@ -42,7 +46,7 @@ export async function createTestApp(): Promise<TestContext> {
 /** Empties every table so each test starts from a clean database. */
 export async function resetDb(db: Db): Promise<void> {
   await db.$executeRawUnsafe(
-    'TRUNCATE "AuditLog", "AuthToken", "Invite", "ExternalIdentity", "User" CASCADE',
+    'TRUNCATE "AuditLog", "AuthToken", "ModpackFile", "ModpackState", "Invite", "ExternalIdentity", "User" CASCADE',
   );
 }
 
