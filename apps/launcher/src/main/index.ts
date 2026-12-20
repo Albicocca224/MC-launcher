@@ -8,6 +8,7 @@ import { installGame } from './game/install';
 import { startGame } from './game/launch';
 import { fetchManifest, syncModpack } from './game/modpack';
 import { currentPlatform } from './game/types';
+import { installUpdateNow, startAutoUpdate } from './updater';
 import { clampRam, loadSettings, maxRamMb, MIN_RAM_MB, saveSettings } from './settings';
 
 // ---- Paths (on Windows: %APPDATA%\<app name>\...) ----
@@ -175,6 +176,11 @@ handle('shell:gameFolder', async () => {
 
 handle('shell:discord', () => shell.openExternal(launcherConfig.discordUrl));
 
+handle('update:install', () => {
+  if (gameRunning) throw new Error('Close the game before updating the launcher.');
+  installUpdateNow();
+});
+
 // ---- Window ----
 
 function createWindow(): void {
@@ -216,6 +222,9 @@ if (!app.requestSingleInstanceLock()) {
     if (mainWindow?.isMinimized()) mainWindow.restore();
     mainWindow?.focus();
   });
-  void app.whenReady().then(createWindow);
+  void app.whenReady().then(() => {
+    createWindow();
+    startAutoUpdate((status) => mainWindow?.webContents.send('update:status', status));
+  });
   app.on('window-all-closed', () => app.quit());
 }

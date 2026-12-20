@@ -19,3 +19,8 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+!.env.production.example
+
+# Production data on the VPS
+infra/backups/
+infra/minecraft/

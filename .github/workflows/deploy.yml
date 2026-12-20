@@ -1,0 +1,60 @@
+# Manually deploys a released backend version to the VPS.
+# Run it from GitHub: Actions -> Deploy -> Run workflow, and type the version (e.g. 1.2.0).
+# Running it by hand IS the approval step. For an extra "Approve" button, add required
+# reviewers to the "production" environment in the repo settings (if your plan supports it).
+#
+# Needed secrets (Settings -> Secrets and variables -> Actions):
+#   VPS_HOST         e.g. 203.0.113.10
+#   VPS_USER         e.g. deploy
+#   VPS_SSH_KEY      private key whose public key is in ~/.ssh/authorized_keys on the VPS
+#   VPS_KNOWN_HOSTS  output of `ssh-keyscan <VPS_HOST>` (so we know we talk to the right server)
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Backend image version to deploy (e.g. 1.2.0, or "latest")
+        required: true
+        default: latest
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to VPS
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          echo "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+      - name: Copy compose files
+        run: >-
+          scp -i ~/.ssh/id_deploy infra/docker-compose.yml infra/Caddyfile infra/backup.sh
+          "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:~/mc-launcher/infra/"
+      - name: Pull and restart
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          # Only allow simple version strings in the remote command.
+          [[ "$VERSION" =~ ^[0-9A-Za-z.+-]+$ ]] || { echo "Bad version"; exit 1; }
+          ssh -i ~/.ssh/id_deploy "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" "
+            set -e
+            cd ~/mc-launcher/infra
+            sed -i 's/^BACKEND_TAG=.*/BACKEND_TAG=$VERSION/' .env
+            docker compose pull backend
+            docker compose up -d
+            docker image prune -f
+          "
+      - name: Health check
+        run: |
+          sleep 10
+          ssh -i ~/.ssh/id_deploy "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            "cd ~/mc-launcher/infra && docker compose ps && docker compose exec -T backend wget -qO- http://127.0.0.1:3000/health"

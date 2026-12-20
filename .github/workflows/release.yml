@@ -1,0 +1,103 @@
+# Runs when you push a version tag, e.g.:  git tag v1.0.0 && git push origin v1.0.0
+# Builds and publishes everything for that version:
+#   - Windows launcher installer + latest.yml (used by launcher auto-update) to GitHub Releases
+#   - Guard mod jar to the same release
+#   - Backend Docker image (with the admin panel) to GitHub Container Registry (GHCR)
+# Deploying to the VPS is a separate, manual step: the "Deploy" workflow.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  # Releases go to this repo unless the RELEASES_REPO variable points elsewhere
+  # (e.g. a public "releases only" repo, together with a RELEASES_TOKEN secret).
+  RELEASE_REPO: ${{ vars.RELEASES_REPO || github.repository }}
+  GH_TOKEN: ${{ secrets.RELEASES_TOKEN || secrets.GITHUB_TOKEN }}
+
+jobs:
+  create-release:
+    name: Create GitHub release
+    runs-on: ubuntu-latest
+    steps:
+      - run: >-
+          gh release create "$GITHUB_REF_NAME" --repo "$RELEASE_REPO"
+          --title "$GITHUB_REF_NAME" --generate-notes
+
+  launcher:
+    name: Windows launcher installer
+    needs: create-release
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:shared
+      - name: Set launcher version from the tag
+        working-directory: apps/launcher
+        run: npm pkg set version="${GITHUB_REF_NAME#v}"
+      - name: Build installer
+        working-directory: apps/launcher
+        run: >-
+          pnpm build && pnpm exec electron-builder --win --publish never
+          -c.publish.owner="${RELEASE_REPO%%/*}" -c.publish.repo="${RELEASE_REPO##*/}"
+      - name: Upload to the release
+        working-directory: apps/launcher/release
+        run: gh release upload "$GITHUB_REF_NAME" --repo "$RELEASE_REPO" --clobber *.exe *.blockmap latest.yml
+
+  guard-mod:
+    name: Guard mod jar
+    needs: create-release
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mods/guard
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew build --no-daemon -Pversion="${GITHUB_REF_NAME#v}"
+      - run: gh release upload "$GITHUB_REF_NAME" --repo "$RELEASE_REPO" --clobber build/libs/launcher-guard-*.jar
+
+  backend-image:
+    name: Backend Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}-backend
+          tags: |
+            type=semver,pattern={{version}}
+            type=raw,value=latest
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/backend/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
