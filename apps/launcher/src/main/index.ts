@@ -1,14 +1,174 @@
-import { app, BrowserWindow, shell } from 'electron';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { app, BrowserWindow, ipcMain, safeStorage, shell } from 'electron';
+import { launcherConfig } from '../../launcher.config';
+import type { GameStatus, Profile } from '../preload/api';
+import { AuthClient, AuthError, SessionStore, type StoredSession } from './auth';
+import { installGame } from './game/install';
+import { startGame } from './game/launch';
+import { currentPlatform } from './game/types';
+import { clampRam, loadSettings, maxRamMb, MIN_RAM_MB, saveSettings } from './settings';
 
-// Creates the launcher window. Game install/launch logic arrives in step 4.
+// ---- Paths (on Windows: %APPDATA%\<app name>\...) ----
+const dataDir = app.getPath('userData');
+const gameDir = join(dataDir, 'instance'); // mods, config, saves, screenshots...
+const settingsFile = join(dataDir, 'settings.json');
+
+const auth = new AuthClient(launcherConfig.backendUrl);
+const sessions = new SessionStore(join(dataDir, 'session.dat'), {
+  isAvailable: () => safeStorage.isEncryptionAvailable(),
+  encrypt: (text) => safeStorage.encryptString(text),
+  decrypt: (data) => safeStorage.decryptString(data),
+});
+
+let session: StoredSession | null = null;
+let gameRunning = false;
+let mainWindow: BrowserWindow | null = null;
+
+const toProfile = (s: StoredSession): Profile => ({ username: s.username, uuid: s.uuid });
+
+function sendStatus(status: GameStatus) {
+  mainWindow?.webContents.send('game:status', status);
+}
+
+/** Registers an IPC handler that returns { ok, value } or { ok: false, error }. */
+function handle(channel: string, fn: (...args: never[]) => unknown) {
+  ipcMain.handle(channel, async (_event, ...args) => {
+    try {
+      return { ok: true, value: await (fn as (...a: unknown[]) => unknown)(...args) };
+    } catch (err) {
+      console.error(`[${channel}]`, err);
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+}
+
+// ---- Account ----
+
+handle('auth:session', async () => {
+  const saved = session ?? (await sessions.load());
+  if (!saved) return null;
+  try {
+    session = await auth.refresh(saved);
+    await sessions.save(session);
+  } catch (err) {
+    if (err instanceof AuthError && err.rejected) {
+      await sessions.clear(); // token expired or player banned: log in again
+      session = null;
+      return null;
+    }
+    session = saved; // offline: keep the old session, Play will retry
+  }
+  return toProfile(session);
+});
+
+handle('auth:login', async (username: string, password: string) => {
+  session = await auth.login(username, password);
+  await sessions.save(session);
+  return toProfile(session);
+});
+
+handle('auth:register', async (username: string, password: string, inviteCode: string) => {
+  await auth.register(username, password, inviteCode);
+  session = await auth.login(username, password);
+  await sessions.save(session);
+  return toProfile(session);
+});
+
+handle('auth:logout', async () => {
+  if (session) await auth.logout(session);
+  session = null;
+  await sessions.clear();
+});
+
+// ---- Settings ----
+
+handle('settings:get', async () => ({
+  ...(await loadSettings(settingsFile)),
+  minRamMb: MIN_RAM_MB,
+  maxRamMb: maxRamMb(),
+}));
+
+handle('settings:setRam', async (ramMb: number) => {
+  return (await saveSettings(settingsFile, { ramMb: clampRam(ramMb) })).ramMb;
+});
+
+// ---- Game ----
+
+handle('game:play', async () => {
+  if (gameRunning) throw new Error('The game is already running.');
+  if (!session) throw new Error('Please log in first.');
+  gameRunning = true;
+  try {
+    // A fresh token every launch, so a stolen old one is useless.
+    session = await auth.refresh(session);
+    await sessions.save(session);
+
+    const settings = await loadSettings(settingsFile);
+    const platform = currentPlatform();
+    const game = await installGame({
+      dataDir,
+      mcVersion: launcherConfig.minecraftVersion,
+      loaderVersion: launcherConfig.fabricLoaderVersion,
+      platform,
+      onProgress: (p) => sendStatus({ state: 'installing', ...p }),
+    });
+
+    sendStatus({ state: 'installing', message: 'Starting Minecraft', fraction: 1 });
+    const child = await startGame({
+      game,
+      gameDir,
+      yggdrasilUrl: `${launcherConfig.backendUrl}/api/yggdrasil`,
+      session,
+      ramMb: settings.ramMb,
+      serverAddress: launcherConfig.serverAddress,
+      platform,
+      launcherName: 'mc-launcher',
+      launcherVersion: app.getVersion(),
+    });
+    sendStatus({ state: 'running' });
+    mainWindow?.minimize();
+
+    child.on('exit', (code) => {
+      gameRunning = false;
+      mainWindow?.restore();
+      sendStatus(
+        code === 0 || code === null
+          ? { state: 'idle' }
+          : {
+              state: 'error',
+              message: `Minecraft closed with an error (code ${code}). Logs are in the game folder, under launcher-logs.`,
+            },
+      );
+    });
+  } catch (err) {
+    gameRunning = false;
+    if (err instanceof AuthError && err.rejected) {
+      session = null;
+      await sessions.clear();
+    }
+    sendStatus({ state: 'error', message: err instanceof Error ? err.message : String(err) });
+    throw err;
+  }
+});
+
+handle('shell:gameFolder', async () => {
+  await mkdir(gameDir, { recursive: true });
+  await shell.openPath(gameDir);
+});
+
+handle('shell:discord', () => shell.openExternal(launcherConfig.discordUrl));
+
+// ---- Window ----
+
 function createWindow(): void {
-  const win = new BrowserWindow({
+  mainWindow = new BrowserWindow({
     width: 960,
     height: 600,
     resizable: false,
     backgroundColor: '#111318',
     autoHideMenuBar: true,
+    title: launcherConfig.serverName,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       // Security: the UI cannot use Node.js directly, only what preload exposes.
@@ -18,28 +178,28 @@ function createWindow(): void {
     },
   });
 
-  // Open external links (like Discord) in the user's browser, not in the launcher.
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  // Never open other windows from the UI; send https links to the real browser.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) void shell.openExternal(url);
     return { action: 'deny' };
   });
 
   // In dev, electron-vite serves the UI with hot reload; in production we load the built file.
   if (process.env.ELECTRON_RENDERER_URL) {
-    void win.loadURL(process.env.ELECTRON_RENDERER_URL);
+    void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
-    void win.loadFile(join(__dirname, '../renderer/index.html'));
+    void mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
   }
 }
 
-void app.whenReady().then(() => {
-  createWindow();
-  // macOS: re-create a window when the dock icon is clicked.
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+// Only one launcher at a time; a second start focuses the existing window.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow?.isMinimized()) mainWindow.restore();
+    mainWindow?.focus();
   });
-});
-
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
+  void app.whenReady().then(createWindow);
+  app.on('window-all-closed', () => app.quit());
+}
