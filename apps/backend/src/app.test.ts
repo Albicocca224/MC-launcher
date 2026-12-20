@@ -1,13 +1,24 @@
-import { afterAll, describe, expect, it } from 'vitest';
-import { buildApp } from './app.js';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTestApp, type TestContext } from './test/helpers.js';
 
-describe('GET /health', () => {
-  const app = buildApp({ logLevel: 'silent' });
-  afterAll(() => app.close());
+describe('app', () => {
+  let ctx: TestContext;
+  beforeAll(async () => {
+    ctx = await createTestApp();
+  });
+  afterAll(async () => {
+    await ctx.app.close();
+    await ctx.db.$disconnect();
+  });
 
-  it('returns ok', async () => {
-    const res = await app.inject({ method: 'GET', url: '/health' });
+  it('GET /health returns ok', async () => {
+    const res = await ctx.app.inject({ method: 'GET', url: '/health' });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ status: 'ok' });
+  });
+
+  it('adds the authlib-injector API location header', async () => {
+    const res = await ctx.app.inject({ method: 'GET', url: '/health' });
+    expect(res.headers['x-authlib-injector-api-location']).toBe('/api/yggdrasil/');
   });
 });
