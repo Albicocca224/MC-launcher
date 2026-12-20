@@ -1,0 +1,97 @@
+# Production stack for the VPS. Lives in ~/mc-launcher/infra on the server, next to a .env file
+# (copy .env.production.example to .env and fill it in). Start/update with:
+#   docker compose pull && docker compose up -d
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER}']
+      interval: 5s
+      retries: 10
+
+  backend:
+    image: ghcr.io/${GITHUB_REPOSITORY_LOWER}-backend:${BACKEND_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      PUBLIC_URL: https://${DOMAIN}
+      SERVER_NAME: ${SERVER_NAME}
+      SIGNING_PRIVATE_KEY: ${SIGNING_PRIVATE_KEY}
+      GUARD_API_KEY: ${GUARD_API_KEY}
+      LAUNCH_VALID_HOURS: ${LAUNCH_VALID_HOURS:-12}
+      TRUST_PROXY: 'true'
+      MODPACK_DIR: /data/modpack
+      LOG_LEVEL: info
+    volumes:
+      - modpack:/data/modpack
+
+  # Caddy gets a free HTTPS certificate for DOMAIN automatically and forwards to the backend.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [backend]
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  # Daily database backup into ./backups (first one when the stack starts), keeping 14 days.
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+    volumes:
+      - ./backups:/backups
+      - ./backup.sh:/backup.sh:ro
+    entrypoint: ['/bin/sh', '/backup.sh']
+
+  # Optional: run the Minecraft server on the same VPS (needs ~6-8 GB extra RAM).
+  # Enable with:  docker compose --profile minecraft up -d
+  # Put authlib-injector.jar in ./minecraft/ and the server mods in ./minecraft/mods/ first.
+  minecraft:
+    profiles: [minecraft]
+    image: itzg/minecraft-server:java21
+    restart: unless-stopped
+    ports:
+      - '25565:25565'
+    environment:
+      EULA: 'TRUE'
+      TYPE: FABRIC
+      VERSION: '1.21.1'
+      MEMORY: ${MINECRAFT_MEMORY:-6G}
+      ONLINE_MODE: 'TRUE'
+      # Our auth server does not issue Mojang chat-signing keys, so don't require them.
+      ENFORCE_SECURE_PROFILE: 'FALSE'
+      MAX_PLAYERS: 20
+      # Send the server's login checks to our backend instead of Mojang.
+      JVM_OPTS: -javaagent:/data/authlib-injector.jar=https://${DOMAIN}/api/yggdrasil
+    volumes:
+      - ./minecraft:/data
+
+volumes:
+  pgdata:
+  modpack:
+  caddy_data:
+  caddy_config:

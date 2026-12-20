@@ -1,0 +1,6 @@
+# Caddy reverse proxy: HTTPS for {$DOMAIN}, everything goes to the backend
+# (API, Yggdrasil auth server, modpack downloads and the admin panel at /admin).
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy backend:3000
+}
