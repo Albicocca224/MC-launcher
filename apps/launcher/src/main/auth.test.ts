@@ -44,6 +44,16 @@ describe('AuthClient', () => {
     expect(err.rejected).toBe(true);
   });
 
+  it('records a launch with the access token', async () => {
+    const { fn, calls } = fakeFetch(() => new Response(null, { status: 204 }));
+    const session = { accessToken: 'tok', clientToken: 'c', uuid: 'u', username: 'Ash' };
+    await new AuthClient('https://mc.test', fn).recordLaunch(session, 7);
+    expect(calls[0]).toEqual({
+      url: 'https://mc.test/api/launcher/launch',
+      body: { manifestVersion: 7 },
+    });
+  });
+
   it('reports network problems as not rejected', async () => {
     const fn = (async () => {
       throw new TypeError('fetch failed');

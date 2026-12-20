@@ -38,12 +38,16 @@ export class AuthClient {
     private readonly fetchFn: typeof fetch = fetch,
   ) {}
 
-  private async post<T>(path: string, body: unknown): Promise<T | undefined> {
+  private async post<T>(
+    path: string,
+    body: unknown,
+    headers: Record<string, string> = {},
+  ): Promise<T | undefined> {
     let res: Response;
     try {
       res = await this.fetchFn(`${this.backendUrl}${path}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...headers },
         body: JSON.stringify(body),
       });
     } catch {
@@ -92,6 +96,18 @@ export class AuthClient {
       accessToken: session.accessToken,
       clientToken: session.clientToken,
     }).catch(() => undefined); // logging out locally still works when offline
+  }
+
+  /**
+   * Tells the backend "this player is starting the game with modpack version N".
+   * The server's guard mod only lets players in who did this recently.
+   */
+  async recordLaunch(session: StoredSession, manifestVersion: number) {
+    await this.post(
+      '/api/launcher/launch',
+      { manifestVersion },
+      { Authorization: `Bearer ${session.accessToken}` },
+    );
   }
 
   async register(username: string, password: string, inviteCode: string) {

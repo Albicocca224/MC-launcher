@@ -10,6 +10,7 @@ import { ApiError } from './lib/errors.js';
 import { Signer } from './lib/signing.js';
 import { adminRoutes } from './routes/admin.js';
 import { authRoutes } from './routes/auth.js';
+import { guardRoutes, launcherRoutes, type GuardDeps } from './routes/guard.js';
 import { modpackRoutes } from './routes/modpack.js';
 import { yggdrasilRoutes } from './routes/yggdrasil.js';
 import { JoinStore } from './services/joins.js';
@@ -20,7 +21,8 @@ export type AppConfig = Pick<
   'logLevel' | 'signingPrivateKey' | 'serverName' | 'publicUrl' | 'trustProxy'
 > &
   Partial<Pick<Config, 'adminDir'>> &
-  Pick<Config, 'modpackDir'>;
+  Pick<Config, 'modpackDir'> &
+  Partial<Pick<Config, 'guardApiKey' | 'launchValidHours'>>;
 
 export interface AppDeps {
   config: AppConfig;
@@ -90,6 +92,15 @@ export async function buildApp({ config, db }: AppDeps): Promise<FastifyInstance
     modpack,
     publicUrl: config.publicUrl,
   });
+  const guardDeps: GuardDeps = {
+    db,
+    modpack,
+    guardApiKey: config.guardApiKey ?? '',
+    launchValidMs: (config.launchValidHours ?? 12) * 60 * 60 * 1000,
+    serverName: config.serverName,
+  };
+  await app.register(launcherRoutes, { prefix: '/api/launcher', ...guardDeps });
+  await app.register(guardRoutes, { prefix: '/api/guard', ...guardDeps });
   await app.register(adminRoutes, {
     prefix: '/api/admin',
     db,

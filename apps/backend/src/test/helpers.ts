@@ -38,6 +38,7 @@ export async function createTestApp(): Promise<TestContext> {
       publicUrl: 'http://localhost:3000',
       trustProxy: false,
       modpackDir: mkdtempSync(join(tmpdir(), 'modpack-')),
+      guardApiKey: 'test-guard-key',
     },
   });
   return { app, db };
@@ -46,7 +47,7 @@ export async function createTestApp(): Promise<TestContext> {
 /** Empties every table so each test starts from a clean database. */
 export async function resetDb(db: Db): Promise<void> {
   await db.$executeRawUnsafe(
-    'TRUNCATE "AuditLog", "AuthToken", "ModpackFile", "ModpackState", "Invite", "ExternalIdentity", "User" CASCADE',
+    'TRUNCATE "AuditLog", "AuthToken", "LauncherLaunch", "ModpackFile", "ModpackState", "Invite", "ExternalIdentity", "User" CASCADE',
   );
 }
 
