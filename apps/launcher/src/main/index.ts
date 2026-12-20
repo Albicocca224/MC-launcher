@@ -164,11 +164,14 @@ handle('game:play', async () => {
     });
   } catch (err) {
     gameRunning = false;
+    let message = err instanceof Error ? err.message : String(err);
     if (err instanceof AuthError && err.rejected) {
+      // Expired, password reset or banned. Logging in again shows the exact reason.
       session = null;
       await sessions.clear();
+      message = 'Your login is no longer valid. Click Log out, then log in again.';
     }
-    sendStatus({ state: 'error', message: err instanceof Error ? err.message : String(err) });
+    sendStatus({ state: 'error', message });
     throw err;
   }
 });

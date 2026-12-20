@@ -74,7 +74,8 @@ New-Item -ItemType Directory -Force -Path $ServerDir, "$ServerDir\mods", "$Serve
 $ServerDir = (Resolve-Path $ServerDir).Path
 
 Write-Host '== Downloading server files'
-$installer = (Invoke-RestMethod 'https://meta.fabricmc.net/v2/versions/installer' |
+# The inner ( ) matter: Windows PowerShell 5.1 otherwise pipes the whole list as one object.
+$installer = ((Invoke-RestMethod 'https://meta.fabricmc.net/v2/versions/installer') |
   Where-Object { $_.stable } | Select-Object -First 1).version
 $serverJar = "fabric-server-mc.$mc-loader.$loader.jar"
 Get-File "https://meta.fabricmc.net/v2/versions/loader/$mc/$loader/$installer/server/jar" "$ServerDir\$serverJar"
