@@ -105,14 +105,14 @@ Release builds ignore that file.
 
 ## 6. What to check
 
-| Test                                                                                      | Expected                             |
-| ----------------------------------------------------------------------------------------- | ------------------------------------ |
-| Join with the launcher                                                                    | You're in the world with your name   |
-| Server log during that join                                                               | No "failed to verify username" error |
-| Admin panel → Users → ban yourself, then join again                                       | Kicked with a "banned" message       |
-| Unban, then start Minecraft another way (e.g. the official launcher) and join `localhost` | Refused by the server                |
-| Upload a mod in the admin panel without restarting the launcher, then press Play          | The launcher downloads it first      |
-| Put any extra jar in the game's `mods` folder, press Play                                 | The launcher removes it              |
+| Test                                                                                      | Expected                                           |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Join with the launcher                                                                    | You're in the world with your name                 |
+| Server log during that join                                                               | No "failed to verify username" error               |
+| Admin panel → Users → ban a second test player (you cannot ban yourself), then join       | Refused; logging in to the launcher shows "banned" |
+| Unban, then start Minecraft another way (e.g. the official launcher) and join `localhost` | Refused by the server                              |
+| Upload a mod in the admin panel without restarting the launcher, then press Play          | The launcher downloads it first                    |
+| Put any extra jar in the game's `mods` folder, press Play                                 | The launcher removes it                            |
 
 The launcher's **Open game folder** button shows where the game files live.
 
