@@ -1,0 +1,90 @@
+// Database schema. After changing it, run:  pnpm --filter @mc/backend db:migrate
+// That creates a new migration in prisma/migrations (commit it!) and regenerates the client.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  PLAYER
+}
+
+/// A player account. Its id is also the player's Minecraft profile UUID, so it never changes.
+model User {
+  id           String    @id @db.Uuid
+  /// In-game name as the player typed it, e.g. "Ash_Ketchum".
+  username     String    @unique
+  /// Lowercase copy of username so "Ash" and "ash" cannot both exist.
+  usernameKey  String    @unique
+  /// argon2 hash. Nullable so accounts that only log in with e.g. Discord can be added later.
+  passwordHash String?
+  role         Role      @default(PLAYER)
+  bannedAt     DateTime?
+  banReason    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  identities     ExternalIdentity[]
+  tokens         AuthToken[]
+  invitesCreated Invite[]           @relation("InviteCreatedBy")
+  inviteUsed     Invite?            @relation("InviteUsedBy")
+  auditLogs      AuditLog[]
+}
+
+/// Links a user to an outside login provider (e.g. "discord"). Unused for now, ready for later.
+model ExternalIdentity {
+  id             String   @id @default(uuid()) @db.Uuid
+  provider       String
+  providerUserId String
+  userId         String   @db.Uuid
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime @default(now())
+
+  @@unique([provider, providerUserId])
+}
+
+/// Single-use registration code created by an admin.
+model Invite {
+  id          String    @id @default(uuid()) @db.Uuid
+  code        String    @unique
+  note        String?
+  createdById String?   @db.Uuid
+  createdBy   User?     @relation("InviteCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  expiresAt   DateTime?
+  usedById    String?   @unique @db.Uuid
+  usedBy      User?     @relation("InviteUsedBy", fields: [usedById], references: [id], onDelete: SetNull)
+  usedAt      DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+/// A logged-in launcher session (Yggdrasil access token). Only a SHA-256 hash of the token is stored.
+model AuthToken {
+  tokenHash   String   @id
+  clientToken String
+  userId      String   @db.Uuid
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// Record of admin actions (ban, reset password, create invite, ...).
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  targetType String?
+  targetId   String?
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}
