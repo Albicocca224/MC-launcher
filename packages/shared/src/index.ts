@@ -3,3 +3,4 @@
 
 export * from './username.js';
 export * from './manifest.js';
+export * from './modpack.js';
