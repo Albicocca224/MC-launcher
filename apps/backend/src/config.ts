@@ -7,6 +7,29 @@ export interface Config {
   host: string;
   publicUrl: string;
   logLevel: string;
+  databaseUrl: string;
+  /** PEM-encoded RSA private key used to sign Minecraft profile data. */
+  signingPrivateKey: string;
+  /** Shown by authlib-injector and in the admin panel. */
+  serverName: string;
+  /** Set to true when running behind Caddy so we see the player's real IP. */
+  trustProxy: boolean;
+}
+
+function required(env: NodeJS.ProcessEnv, name: string): string {
+  const value = env[name];
+  if (!value) throw new Error(`Missing required environment variable ${name}`);
+  return value;
+}
+
+/**
+ * The signing key can be given as a raw PEM (with real newlines or "\n") or base64 of the PEM.
+ * Base64 is easiest for .env files and GitHub Secrets because it is one line.
+ */
+export function decodePem(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed.startsWith('-----BEGIN')) return trimmed.replace(/\\n/g, '\n');
+  return Buffer.from(trimmed, 'base64').toString('utf8');
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -18,7 +41,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port,
     // 0.0.0.0 so the server is reachable from outside its Docker container.
     host: env.HOST ?? '0.0.0.0',
-    publicUrl: env.PUBLIC_URL ?? `http://localhost:${port}`,
+    publicUrl: (env.PUBLIC_URL ?? `http://localhost:${port}`).replace(/\/$/, ''),
     logLevel: env.LOG_LEVEL ?? 'info',
+    databaseUrl: required(env, 'DATABASE_URL'),
+    signingPrivateKey: decodePem(required(env, 'SIGNING_PRIVATE_KEY')),
+    serverName: env.SERVER_NAME ?? 'Cobblemon Server',
+    trustProxy: env.TRUST_PROXY === 'true',
   };
 }

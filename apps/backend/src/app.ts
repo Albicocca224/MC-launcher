@@ -1,21 +1,79 @@
+import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Config } from './config.js';
+import type { Db } from './db.js';
+import { ApiError } from './lib/errors.js';
+import { Signer } from './lib/signing.js';
+import { authRoutes } from './routes/auth.js';
+import { yggdrasilRoutes } from './routes/yggdrasil.js';
+import { JoinStore } from './services/joins.js';
+
+export type AppConfig = Pick<
+  Config,
+  'logLevel' | 'signingPrivateKey' | 'serverName' | 'publicUrl' | 'trustProxy'
+>;
+
+export interface AppDeps {
+  config: AppConfig;
+  db: Db;
+}
+
+/** URL path that authlib-injector should be pointed at. */
+export const YGGDRASIL_PREFIX = '/api/yggdrasil';
 
 /**
  * Builds the Fastify app without starting it.
  * Tests call this and use `app.inject()` so no real port is opened.
  */
-export function buildApp(config: Pick<Config, 'logLevel'>): FastifyInstance {
+export async function buildApp({ config, db }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
+    trustProxy: config.trustProxy,
     logger: {
       level: config.logLevel,
       // Never write secrets to logs, even by accident.
-      redact: ['req.headers.authorization', 'req.body.password', 'req.body.accessToken'],
+      redact: ['req.headers.authorization', 'req.headers.cookie'],
     },
+  });
+
+  // Every error leaves the API in the same JSON shape: { error, errorMessage }.
+  app.setErrorHandler((err: unknown, req, reply) => {
+    if (err instanceof ApiError) return reply.code(err.statusCode).send(err.toJSON());
+    const e = err as { statusCode?: number; message?: string };
+    if (e.statusCode && e.statusCode < 500) {
+      return reply.code(e.statusCode).send({ error: 'BadRequest', errorMessage: e.message });
+    }
+    req.log.error(err);
+    return reply.code(500).send({ error: 'InternalError', errorMessage: 'Something went wrong.' });
+  });
+
+  await app.register(rateLimit, {
+    global: false, // only routes that opt in are limited
+    errorResponseBuilder: (_req, ctx) =>
+      new ApiError(
+        429,
+        'TooManyRequestsException',
+        `Too many attempts. Try again in ${ctx.after}.`,
+      ),
+  });
+
+  // authlib-injector can find the API from any URL on this domain thanks to this header.
+  app.addHook('onSend', async (_req, reply) => {
+    reply.header('X-Authlib-Injector-API-Location', `${YGGDRASIL_PREFIX}/`);
   });
 
   // Used by Docker and Caddy to check that the backend is alive.
   app.get('/health', async () => ({ status: 'ok' }));
+
+  const signer = new Signer(config.signingPrivateKey);
+  await app.register(yggdrasilRoutes, {
+    prefix: YGGDRASIL_PREFIX,
+    db,
+    signer,
+    joins: new JoinStore(),
+    serverName: config.serverName,
+    publicUrl: config.publicUrl,
+  });
+  await app.register(authRoutes, { prefix: '/api/auth', db });
 
   return app;
 }

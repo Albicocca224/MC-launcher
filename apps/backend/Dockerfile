@@ -14,4 +14,5 @@ COPY --from=build /out .
 USER node
 EXPOSE 3000
 HEALTHCHECK CMD wget -qO- http://127.0.0.1:3000/health || exit 1
-CMD ["node", "dist/server.js"]
+# Apply any new database migrations, then start the API.
+CMD ["sh", "-c", "node_modules/.bin/prisma migrate deploy && node dist/server.js"]
