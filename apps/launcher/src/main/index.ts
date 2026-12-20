@@ -127,6 +127,9 @@ handle('game:play', async () => {
     });
     if (removed.length > 0) console.log('Removed files not in the modpack:', removed);
 
+    // Let the server know we launched with this modpack version (checked by the guard mod).
+    await auth.recordLaunch(session, manifest.version);
+
     sendStatus({ state: 'installing', message: 'Starting Minecraft', fraction: 1 });
     const child = await startGame({
       game,
