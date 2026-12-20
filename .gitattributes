@@ -1,0 +1,6 @@
+# Keep line endings consistent between Windows and Linux machines.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+*.ico binary
