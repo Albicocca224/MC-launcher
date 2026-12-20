@@ -88,3 +88,22 @@ model AuditLog {
 
   @@index([createdAt])
 }
+
+/// Settings for the modpack. There is exactly one row (id = 1).
+model ModpackState {
+  id                  Int      @id @default(1)
+  /// Goes up by one on every change, so launchers and the server can tell they are outdated.
+  version             Int      @default(0)
+  minecraftVersion    String   @default("1.21.1")
+  fabricLoaderVersion String   @default("0.19.5")
+  updatedAt           DateTime @updatedAt
+}
+
+/// One file of the modpack, e.g. "mods/cobblemon.jar". The content is stored on disk by hash.
+model ModpackFile {
+  id        String   @id @default(uuid()) @db.Uuid
+  path      String   @unique
+  sha256    String
+  size      Int
+  updatedAt DateTime @updatedAt
+}

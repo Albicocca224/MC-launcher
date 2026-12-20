@@ -16,6 +16,8 @@ export interface Config {
   trustProxy: boolean;
   /** Folder with the built admin panel, served at /admin. Empty to disable. */
   adminDir: string;
+  /** Folder where uploaded modpack files are stored (a Docker volume in production). */
+  modpackDir: string;
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -50,5 +52,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     serverName: env.SERVER_NAME ?? 'Cobblemon Server',
     trustProxy: env.TRUST_PROXY === 'true',
     adminDir: env.ADMIN_DIR ?? '',
+    modpackDir: env.MODPACK_DIR ?? './data/modpack',
   };
 }

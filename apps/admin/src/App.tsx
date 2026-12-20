@@ -3,9 +3,15 @@ import { api, type AdminUser } from './api';
 import { AuditLogPage } from './pages/AuditLogPage';
 import { InvitesPage } from './pages/InvitesPage';
 import { LoginPage } from './pages/LoginPage';
+import { ModpackPage } from './pages/ModpackPage';
 import { UsersPage } from './pages/UsersPage';
 
-const TABS = { users: 'Users', invites: 'Invites', audit: 'Audit log' } as const;
+const TABS = {
+  users: 'Users',
+  invites: 'Invites',
+  modpack: 'Modpack',
+  audit: 'Audit log',
+} as const;
 type Tab = keyof typeof TABS;
 
 export function App() {
@@ -46,6 +52,7 @@ export function App() {
       <main className="content">
         {tab === 'users' && <UsersPage me={me} />}
         {tab === 'invites' && <InvitesPage />}
+        {tab === 'modpack' && <ModpackPage />}
         {tab === 'audit' && <AuditLogPage />}
       </main>
     </div>
