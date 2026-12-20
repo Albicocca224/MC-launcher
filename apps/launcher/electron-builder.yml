@@ -1,0 +1,34 @@
+# Packaging config for the Windows installer (and optional macOS/Linux builds).
+# Docs: https://www.electron.build/configuration
+appId: com.mclauncher.launcher
+productName: Cobblemon Launcher
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+# Everything is bundled by electron-vite, so no node_modules are shipped.
+npmRebuild: false
+asar: true
+
+win:
+  target: nsis
+  artifactName: ${productName}-Setup-${version}.${ext}
+nsis:
+  # Installs per user (no admin rights needed) into %LOCALAPPDATA%.
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: always
+
+mac:
+  target: dmg
+linux:
+  target: AppImage
+
+# electron-updater reads latest.yml from GitHub Releases of this repository.
+# The release workflow overrides owner/repo if you publish releases somewhere else.
+publish:
+  provider: github
+  owner: Albicocca224
+  repo: MC-launcher

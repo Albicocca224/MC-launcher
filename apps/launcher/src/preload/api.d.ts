@@ -17,6 +17,11 @@ export interface RamSettings {
   maxRamMb: number;
 }
 
+export type UpdateStatus =
+  | { state: 'none' }
+  | { state: 'downloading'; version: string }
+  | { state: 'ready'; version: string };
+
 export interface LauncherApi {
   /** Restores the saved login (refreshing the token), or null if the player must log in. */
   getSession(): Promise<Profile | null>;
@@ -32,6 +37,10 @@ export interface LauncherApi {
   setRam(ramMb: number): Promise<number>;
   openGameFolder(): Promise<void>;
   openDiscord(): Promise<void>;
+  /** Subscribes to launcher self-update news. Returns an unsubscribe function. */
+  onUpdate(callback: (status: UpdateStatus) => void): () => void;
+  /** Restarts the launcher to install a downloaded update. */
+  installUpdate(): Promise<void>;
 }
 
 declare global {

@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { launcherConfig } from '../../../launcher.config';
-import type { GameStatus, Profile, RamSettings } from '../../preload/api';
+import type { GameStatus, Profile, RamSettings, UpdateStatus } from '../../preload/api';
 
 export function MainScreen({ profile, onLogout }: { profile: Profile; onLogout: () => void }) {
   const [status, setStatus] = useState<GameStatus>({ state: 'idle' });
   const [ram, setRam] = useState<RamSettings | null>(null);
+  const [update, setUpdate] = useState<UpdateStatus>({ state: 'none' });
 
   useEffect(() => window.launcher.onStatus(setStatus), []);
+  useEffect(() => window.launcher.onUpdate(setUpdate), []);
   useEffect(() => {
     void window.launcher.getSettings().then(setRam);
   }, []);
@@ -43,6 +45,19 @@ export function MainScreen({ profile, onLogout }: { profile: Profile; onLogout: 
           Log out
         </button>
       </header>
+
+      {update.state === 'ready' && (
+        <div className="update-banner">
+          Launcher version {update.version} is ready.
+          <button
+            className="primary"
+            onClick={() => window.launcher.installUpdate()}
+            disabled={busy}
+          >
+            Restart to update
+          </button>
+        </div>
+      )}
 
       <section className="hero">
         <button className="play" onClick={play} disabled={busy}>

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { GameStatus, LauncherApi } from './api';
+import type { GameStatus, LauncherApi, UpdateStatus } from './api';
 
 /**
  * Calls a main-process handler. Handlers return { ok, value } or { ok: false, error }
@@ -29,6 +29,12 @@ const api: LauncherApi = {
   setRam: (ramMb) => invoke('settings:setRam', ramMb),
   openGameFolder: () => invoke('shell:gameFolder'),
   openDiscord: () => invoke('shell:discord'),
+  onUpdate: (callback) => {
+    const listener = (_e: IpcRendererEvent, status: UpdateStatus) => callback(status);
+    ipcRenderer.on('update:status', listener);
+    return () => ipcRenderer.removeListener('update:status', listener);
+  },
+  installUpdate: () => invoke('update:install'),
 };
 
 contextBridge.exposeInMainWorld('launcher', api);
