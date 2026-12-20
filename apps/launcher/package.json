@@ -10,19 +10,17 @@
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "test": "vitest run"
   },
-  "dependencies": {
-    "@mc/shared": "workspace:*",
-    "extract-zip": "^2.0.1",
-    "tar": "^8.1.10"
-  },
   "devDependencies": {
+    "@mc/shared": "workspace:*",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.8.2",
     "electron-vite": "^6.0.0",
+    "extract-zip": "^2.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "tar": "^8.1.10",
     "vite": "^8.4.4"
   }
 }
