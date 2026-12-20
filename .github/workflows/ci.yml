@@ -69,6 +69,25 @@ jobs:
       - run: pnpm --filter @mc/launcher test
       - run: pnpm --filter @mc/launcher build
 
+  guard-mod:
+    name: Guard mod (Gradle build + JUnit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mods/guard
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew build --no-daemon
+      - uses: actions/upload-artifact@v7
+        with:
+          name: launcher-guard
+          path: mods/guard/build/libs/*.jar
+
   docker:
     name: Backend Docker image builds
     runs-on: ubuntu-latest
