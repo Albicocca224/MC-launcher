@@ -1,0 +1,136 @@
+/**
+ * Talks to our backend's login API and remembers the player's session on disk.
+ * Login uses the same Yggdrasil API that Minecraft itself uses, so the token we get
+ * is exactly what the game needs.
+ */
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { readFile, rm, writeFile } from 'node:fs/promises';
+
+export interface StoredSession {
+  accessToken: string;
+  clientToken: string;
+  /** Minecraft UUID without dashes. */
+  uuid: string;
+  username: string;
+}
+
+/** An error the UI can show to the player as-is. */
+export class AuthError extends Error {
+  constructor(
+    message: string,
+    /** True when the server rejected the token/credentials (as opposed to a network error). */
+    public readonly rejected: boolean,
+  ) {
+    super(message);
+  }
+}
+
+interface LoginResponse {
+  accessToken: string;
+  clientToken: string;
+  selectedProfile?: { id: string; name: string };
+}
+
+export class AuthClient {
+  constructor(
+    private readonly backendUrl: string,
+    private readonly fetchFn: typeof fetch = fetch,
+  ) {}
+
+  private async post<T>(path: string, body: unknown): Promise<T | undefined> {
+    let res: Response;
+    try {
+      res = await this.fetchFn(`${this.backendUrl}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      throw new AuthError('Cannot reach the server. Check your internet connection.', false);
+    }
+    if (res.status === 204) return undefined;
+    const data = (await res.json().catch(() => ({}))) as { errorMessage?: string };
+    if (!res.ok) {
+      const rejected = res.status >= 400 && res.status < 500 && res.status !== 429;
+      throw new AuthError(data.errorMessage ?? `Server error (${res.status}).`, rejected);
+    }
+    return data as T;
+  }
+
+  private toSession(res: LoginResponse | undefined): StoredSession {
+    if (!res?.selectedProfile) throw new AuthError('The server sent an invalid response.', false);
+    return {
+      accessToken: res.accessToken,
+      clientToken: res.clientToken,
+      uuid: res.selectedProfile.id,
+      username: res.selectedProfile.name,
+    };
+  }
+
+  async login(username: string, password: string, clientToken: string = randomUUID()) {
+    const res = await this.post<LoginResponse>('/api/yggdrasil/authserver/authenticate', {
+      agent: { name: 'Minecraft', version: 1 },
+      username,
+      password,
+      clientToken,
+    });
+    return this.toSession(res);
+  }
+
+  /** Swaps the stored token for a fresh one. Throws AuthError(rejected=true) if logged out. */
+  async refresh(session: StoredSession) {
+    const res = await this.post<LoginResponse>('/api/yggdrasil/authserver/refresh', {
+      accessToken: session.accessToken,
+      clientToken: session.clientToken,
+    });
+    return this.toSession(res);
+  }
+
+  async logout(session: StoredSession) {
+    await this.post('/api/yggdrasil/authserver/invalidate', {
+      accessToken: session.accessToken,
+      clientToken: session.clientToken,
+    }).catch(() => undefined); // logging out locally still works when offline
+  }
+
+  async register(username: string, password: string, inviteCode: string) {
+    await this.post('/api/auth/register', { username, password, inviteCode });
+  }
+}
+
+/** Encrypts data before writing it to disk (Electron's safeStorage in the real app). */
+export interface Crypto {
+  isAvailable(): boolean;
+  encrypt(text: string): Buffer;
+  decrypt(data: Buffer): string;
+}
+
+/**
+ * Saves the session encrypted with the operating system's key store
+ * (Windows DPAPI, macOS Keychain). If that is not available we do not save it at all.
+ */
+export class SessionStore {
+  constructor(
+    private readonly file: string,
+    private readonly crypto: Crypto,
+  ) {}
+
+  async load(): Promise<StoredSession | null> {
+    if (!existsSync(this.file) || !this.crypto.isAvailable()) return null;
+    try {
+      return JSON.parse(this.crypto.decrypt(await readFile(this.file))) as StoredSession;
+    } catch {
+      return null; // corrupt or from another user account: just log in again
+    }
+  }
+
+  async save(session: StoredSession): Promise<void> {
+    if (!this.crypto.isAvailable()) return;
+    await writeFile(this.file, this.crypto.encrypt(JSON.stringify(session)));
+  }
+
+  async clear(): Promise<void> {
+    await rm(this.file, { force: true });
+  }
+}

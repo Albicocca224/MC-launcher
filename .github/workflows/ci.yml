@@ -53,6 +53,22 @@ jobs:
       - name: Build all apps
         run: pnpm build
 
+  launcher-windows:
+    name: Launcher tests on Windows
+    # Windows is our main player platform, so test file paths etc. there too.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:shared
+      - run: pnpm --filter @mc/launcher test
+      - run: pnpm --filter @mc/launcher build
+
   docker:
     name: Backend Docker image builds
     runs-on: ubuntu-latest

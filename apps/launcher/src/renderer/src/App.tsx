@@ -1,20 +1,20 @@
-import { launcherConfig } from '../../../launcher.config';
+import { useEffect, useState } from 'react';
+import type { Profile } from '../../preload/api';
+import { LoginScreen } from './LoginScreen';
+import { MainScreen } from './MainScreen';
 
-// Placeholder screen. Login, Play button and progress bar arrive in step 4.
 export function App() {
-  return (
-    <main
-      style={{
-        fontFamily: 'system-ui',
-        color: '#e6e6e6',
-        background: '#111318',
-        height: '100vh',
-        display: 'grid',
-        placeItems: 'center',
-        margin: 0,
-      }}
-    >
-      <h1>{launcherConfig.serverName}</h1>
-    </main>
-  );
+  // undefined = still checking the saved login, null = must log in
+  const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
+
+  useEffect(() => {
+    window.launcher
+      .getSession()
+      .then(setProfile)
+      .catch(() => setProfile(null));
+  }, []);
+
+  if (profile === undefined) return <div className="screen center muted">Loading…</div>;
+  if (profile === null) return <LoginScreen onLogin={setProfile} />;
+  return <MainScreen profile={profile} onLogout={() => setProfile(null)} />;
 }

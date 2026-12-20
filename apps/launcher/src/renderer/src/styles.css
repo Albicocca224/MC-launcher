@@ -1,0 +1,175 @@
+/* Dark theme. Change the variables to rebrand. */
+:root {
+  --bg: #111318;
+  --panel: #1a1d24;
+  --border: #2a2f3a;
+  --text: #e6e6e6;
+  --muted: #8a919e;
+  --accent: #e0483e;
+  --accent-hover: #f05a50;
+  --danger: #ff6b6b;
+  --discord: #5865f2;
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  user-select: none;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 14px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+button.link {
+  background: none;
+  border: none;
+  color: var(--muted);
+  text-decoration: underline;
+}
+button.discord {
+  background: var(--discord);
+  border-color: var(--discord);
+  color: white;
+}
+input:not([type='range']) {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  user-select: text;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9em;
+  color: var(--muted);
+}
+.text {
+  color: var(--text);
+}
+.muted {
+  color: var(--muted);
+}
+.error {
+  color: var(--danger);
+  margin: 0;
+}
+.spacer {
+  flex: 1;
+}
+.screen {
+  height: 100vh;
+}
+.center {
+  display: grid;
+  place-items: center;
+}
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 28px;
+}
+.login {
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.login h1 {
+  margin: 0;
+  font-size: 1.5em;
+}
+.login p {
+  margin: 0;
+}
+.main {
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(ellipse at top, #222633, var(--bg) 70%);
+}
+.topbar,
+.bottombar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 24px;
+}
+.bottombar {
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+.hero {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+}
+.play {
+  font-size: 1.8em;
+  font-weight: 700;
+  padding: 16px 72px;
+  border-radius: 10px;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+  letter-spacing: 0.05em;
+}
+.play:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.status {
+  width: 460px;
+  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.progress {
+  width: 100%;
+  height: 8px;
+  background: var(--panel);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.progress div {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s;
+}
+.ram {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+.ram input {
+  width: 180px;
+}

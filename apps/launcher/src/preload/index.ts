@@ -1,9 +1,34 @@
-import { contextBridge } from 'electron';
-import type { LauncherApi } from './api';
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import type { GameStatus, LauncherApi } from './api';
 
-// The only functions the UI is allowed to call. More are added in later steps.
+/**
+ * Calls a main-process handler. Handlers return { ok, value } or { ok: false, error }
+ * so the UI gets the plain error message instead of Electron's long wrapped one.
+ */
+async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
+  const result = (await ipcRenderer.invoke(channel, ...args)) as
+    { ok: true; value: T } | { ok: false; error: string };
+  if (!result.ok) throw new Error(result.error);
+  return result.value;
+}
+
+// The only functions the UI is allowed to call.
 const api: LauncherApi = {
-  platform: process.platform,
+  getSession: () => invoke('auth:session'),
+  login: (username, password) => invoke('auth:login', username, password),
+  register: (username, password, inviteCode) =>
+    invoke('auth:register', username, password, inviteCode),
+  logout: () => invoke('auth:logout'),
+  play: () => invoke('game:play'),
+  onStatus: (callback) => {
+    const listener = (_e: IpcRendererEvent, status: GameStatus) => callback(status);
+    ipcRenderer.on('game:status', listener);
+    return () => ipcRenderer.removeListener('game:status', listener);
+  },
+  getSettings: () => invoke('settings:get'),
+  setRam: (ramMb) => invoke('settings:setRam', ramMb),
+  openGameFolder: () => invoke('shell:gameFolder'),
+  openDiscord: () => invoke('shell:discord'),
 };
 
 contextBridge.exposeInMainWorld('launcher', api);
