@@ -35,6 +35,7 @@ model User {
   invitesCreated Invite[]           @relation("InviteCreatedBy")
   inviteUsed     Invite?            @relation("InviteUsedBy")
   auditLogs      AuditLog[]
+  launch         LauncherLaunch?
 }
 
 /// Links a user to an outside login provider (e.g. "discord"). Unused for now, ready for later.
@@ -106,4 +107,13 @@ model ModpackFile {
   sha256    String
   size      Int
   updatedAt DateTime @updatedAt
+}
+
+/// The last time each player started the game through our launcher.
+/// The guard mod on the Minecraft server checks this when the player joins.
+model LauncherLaunch {
+  userId          String   @id @db.Uuid
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  manifestVersion Int
+  createdAt       DateTime @default(now())
 }

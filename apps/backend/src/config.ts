@@ -18,6 +18,10 @@ export interface Config {
   adminDir: string;
   /** Folder where uploaded modpack files are stored (a Docker volume in production). */
   modpackDir: string;
+  /** Secret shared with the guard mod on the Minecraft server. Empty disables the guard API. */
+  guardApiKey: string;
+  /** How long after pressing Play a player may (re)join the server. */
+  launchValidHours: number;
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -53,5 +57,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trustProxy: env.TRUST_PROXY === 'true',
     adminDir: env.ADMIN_DIR ?? '',
     modpackDir: env.MODPACK_DIR ?? './data/modpack',
+    guardApiKey: env.GUARD_API_KEY ?? '',
+    launchValidHours: Number(env.LAUNCH_VALID_HOURS ?? 12),
   };
 }
