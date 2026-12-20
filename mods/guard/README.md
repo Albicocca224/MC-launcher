@@ -27,6 +27,9 @@ accounts from our backend can join (authlib-injector + online mode), plus bans.
 
 ## Develop
 
+Building needs **JDK 25** (Fabric's Gradle plugin requires it); the mod itself is compiled for
+Java 21, which is what the Minecraft server runs.
+
 ```bash
 ./gradlew test    # unit tests
 ./gradlew build   # jar in build/libs/
