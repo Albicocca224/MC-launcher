@@ -1,4 +1,4 @@
-import { readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { isSafeModpackPath, STRICT_FOLDERS, type Manifest } from '@mc/shared';
 import { downloadAll, fetchJson, type DownloadProgress } from './download';
@@ -59,6 +59,8 @@ export async function syncModpack(
   }
 
   // Remember which modpack version is installed (useful when debugging player issues).
+  // On a first run with an empty modpack, nothing has created the folder yet.
+  await mkdir(gameDir, { recursive: true });
   await writeFile(join(gameDir, 'modpack-version.txt'), String(manifest.version));
   return removed;
 }

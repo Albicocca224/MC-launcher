@@ -47,6 +47,12 @@ describe('syncModpack', () => {
     expect(await readFile(join(dir, 'modpack-version.txt'), 'utf8')).toBe('3');
   });
 
+  it('works on a first run with an empty modpack', async () => {
+    const dir = join(await mkdtemp(join(tmpdir(), 'game-')), 'instance'); // does not exist yet
+    expect(await syncModpack({ ...manifest, version: 0, files: [] }, dir)).toEqual([]);
+    expect(await readFile(join(dir, 'modpack-version.txt'), 'utf8')).toBe('0');
+  });
+
   it('replaces a modified mod', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'game-'));
     await mkdir(join(dir, 'mods'), { recursive: true });
