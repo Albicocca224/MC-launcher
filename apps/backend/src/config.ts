@@ -14,6 +14,8 @@ export interface Config {
   serverName: string;
   /** Set to true when running behind Caddy so we see the player's real IP. */
   trustProxy: boolean;
+  /** Folder with the built admin panel, served at /admin. Empty to disable. */
+  adminDir: string;
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -47,5 +49,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     signingPrivateKey: decodePem(required(env, 'SIGNING_PRIVATE_KEY')),
     serverName: env.SERVER_NAME ?? 'Cobblemon Server',
     trustProxy: env.TRUST_PROXY === 'true',
+    adminDir: env.ADMIN_DIR ?? '',
   };
 }

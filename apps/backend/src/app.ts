@@ -1,9 +1,14 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Config } from './config.js';
 import type { Db } from './db.js';
 import { ApiError } from './lib/errors.js';
 import { Signer } from './lib/signing.js';
+import { adminRoutes } from './routes/admin.js';
 import { authRoutes } from './routes/auth.js';
 import { yggdrasilRoutes } from './routes/yggdrasil.js';
 import { JoinStore } from './services/joins.js';
@@ -11,7 +16,8 @@ import { JoinStore } from './services/joins.js';
 export type AppConfig = Pick<
   Config,
   'logLevel' | 'signingPrivateKey' | 'serverName' | 'publicUrl' | 'trustProxy'
->;
+> &
+  Partial<Pick<Config, 'adminDir'>>;
 
 export interface AppDeps {
   config: AppConfig;
@@ -46,6 +52,7 @@ export async function buildApp({ config, db }: AppDeps): Promise<FastifyInstance
     return reply.code(500).send({ error: 'InternalError', errorMessage: 'Something went wrong.' });
   });
 
+  await app.register(cookie);
   await app.register(rateLimit, {
     global: false, // only routes that opt in are limited
     errorResponseBuilder: (_req, ctx) =>
@@ -74,6 +81,18 @@ export async function buildApp({ config, db }: AppDeps): Promise<FastifyInstance
     publicUrl: config.publicUrl,
   });
   await app.register(authRoutes, { prefix: '/api/auth', db });
+  await app.register(adminRoutes, {
+    prefix: '/api/admin',
+    db,
+    // Cookies are https-only in production; plain http is allowed for local dev.
+    secureCookies: config.publicUrl.startsWith('https://'),
+  });
+
+  // Serve the built admin panel at /admin (production). In dev, Vite serves it instead.
+  if (config.adminDir && existsSync(config.adminDir)) {
+    await app.register(fastifyStatic, { root: resolve(config.adminDir), prefix: '/admin/' });
+    app.get('/admin', (_req, reply) => reply.redirect('/admin/'));
+  }
 
   return app;
 }

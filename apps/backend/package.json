@@ -18,7 +18,9 @@
     "create-invite": "tsx --env-file-if-exists=../../.env src/scripts/create-invite.ts"
   },
   "dependencies": {
+    "@fastify/cookie": "^11.1.6",
     "@fastify/rate-limit": "^11.3.0",
+    "@fastify/static": "^11.0.0",
     "@mc/shared": "workspace:*",
     "@node-rs/argon2": "^2.2.2",
     "@prisma/adapter-pg": "7.10.1",

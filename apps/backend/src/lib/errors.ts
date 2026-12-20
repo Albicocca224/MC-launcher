@@ -33,5 +33,7 @@ export const Errors = {
     ),
   badRequest: (message: string) => new ApiError(400, 'IllegalArgumentException', message),
   conflict: (message: string) => new ApiError(409, 'ConflictException', message),
+  unauthorized: () => new ApiError(401, 'UnauthorizedException', 'Please log in.'),
+  forbidden: () => new ApiError(403, 'ForbiddenOperationException', 'Admins only.'),
   notFound: (message = 'Not found.') => new ApiError(404, 'NotFoundException', message),
 };
