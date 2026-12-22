@@ -108,6 +108,9 @@ jobs:
         with:
           context: .
           file: apps/backend/Dockerfile
-          push: false
+          load: true
+          tags: ghcr.io/ci/mc-launcher-backend:smoke
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Run the production stack and try the important parts
+        run: bash infra/smoke-test.sh

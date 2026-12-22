@@ -1,13 +1,22 @@
 # Production stack for the VPS. Lives in ~/mc-launcher/infra on the server, next to a .env file
 # (copy .env.production.example to .env and fill it in). Start/update with:
 #   docker compose pull && docker compose up -d
+
+# Keep container logs small so they never fill the disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
 services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infra/.env}
       POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -19,15 +28,16 @@ services:
   backend:
     image: ghcr.io/${GITHUB_REPOSITORY_LOWER}-backend:${BACKEND_TAG:-latest}
     restart: unless-stopped
+    logging: *logging
     depends_on:
       postgres:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      PUBLIC_URL: https://${DOMAIN}
+      PUBLIC_URL: https://${DOMAIN:?Set DOMAIN in infra/.env}
       SERVER_NAME: ${SERVER_NAME}
-      SIGNING_PRIVATE_KEY: ${SIGNING_PRIVATE_KEY}
-      GUARD_API_KEY: ${GUARD_API_KEY}
+      SIGNING_PRIVATE_KEY: ${SIGNING_PRIVATE_KEY:?Set SIGNING_PRIVATE_KEY in infra/.env}
+      GUARD_API_KEY: ${GUARD_API_KEY:?Set GUARD_API_KEY in infra/.env}
       LAUNCH_VALID_HOURS: ${LAUNCH_VALID_HOURS:-12}
       TRUST_PROXY: 'true'
       MODPACK_DIR: /data/modpack
@@ -39,6 +49,7 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    logging: *logging
     depends_on: [backend]
     environment:
       DOMAIN: ${DOMAIN}
@@ -54,6 +65,7 @@ services:
   backup:
     image: postgres:17-alpine
     restart: unless-stopped
+    logging: *logging
     depends_on:
       postgres:
         condition: service_healthy
@@ -74,6 +86,15 @@ services:
     profiles: [minecraft]
     image: itzg/minecraft-server:java21
     restart: unless-stopped
+    logging: *logging
+    # authlib-injector contacts the backend (through Caddy) while the server starts.
+    depends_on:
+      backend:
+        condition: service_healthy
+      caddy:
+        condition: service_started
+    # Time to save the world when the container is stopped.
+    stop_grace_period: 2m
     ports:
       - '25565:25565'
     environment:

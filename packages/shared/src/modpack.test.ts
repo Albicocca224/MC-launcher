@@ -6,6 +6,7 @@ describe('isSafeModpackPath', () => {
     'mods/cobblemon-1.6.1+1.21.1.jar',
     'config/cobblemon/main.json',
     'resourcepacks/My Pack.zip',
+    "mods/[Let's Do] Vinery & Co.jar",
   ])('accepts %s', (p) => expect(isSafeModpackPath(p)).toBe(true));
 
   it.each([
@@ -19,5 +20,9 @@ describe('isSafeModpackPath', () => {
     'mods/./x.jar',
     'mods//x.jar',
     'C:/mods/x.jar',
+    'config/nul.txt',
+    'config/name.',
+    'mods/.../x.jar',
+    'mods/what?.jar',
   ])('rejects %s', (p) => expect(isSafeModpackPath(p)).toBe(false));
 });

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync } from 'node:fs';
-import { mkdir, rename, rm } from 'node:fs/promises';
+import { createReadStream, createWriteStream, existsSync, statSync } from 'node:fs';
+import { mkdir, readdir, rename, rm, stat, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -10,7 +10,17 @@ import { Errors } from '../lib/errors.js';
 
 /** Largest single file the admin may upload (Cobblemon itself is ~100 MB). */
 export const MAX_UPLOAD_BYTES = 256 * 1024 * 1024;
+/** How long a stored file that is not in the pack is kept. */
+const UNUSED_BLOB_TTL_MS = 24 * 60 * 60 * 1000;
+/** A big pack has thousands of files; Prisma's default of 5 seconds could be too short. */
+const PUBLISH_TIMEOUT = { timeout: 60_000 };
 const SHA256 = /^[0-9a-f]{64}$/;
+
+export interface PublishResult {
+  version: number;
+  changed: number;
+  removed: number;
+}
 
 /**
  * Stores modpack files on disk and their list in the database.
@@ -63,18 +73,8 @@ export class ModpackStore {
     };
   }
 
-  private async bumpVersion() {
-    await this.state();
-    await this.db.modpackState.update({ where: { id: 1 }, data: { version: { increment: 1 } } });
-  }
-
-  /** Saves an uploaded file (streamed, never fully in memory) and adds/replaces it in the pack. */
-  async putFile(path: string, content: Readable) {
-    if (!isSafeModpackPath(path)) {
-      throw Errors.badRequest(
-        'Invalid path. Use e.g. "mods/name.jar" or "config/name.json" (letters, numbers, . _ - + ( ) and spaces).',
-      );
-    }
+  /** Saves an uploaded file by its hash (streamed to disk). It is not in the pack until published. */
+  async storeBlob(content: Readable): Promise<{ sha256: string; size: number }> {
     await mkdir(this.blobDir, { recursive: true });
     const tmp = join(this.blobDir, `upload-${randomUUID()}.tmp`);
     const hash = createHash('sha256');
@@ -91,35 +91,105 @@ export class ModpackStore {
 
     try {
       await pipeline(content, counter, createWriteStream(tmp));
+      const sha256 = hash.digest('hex');
+      await rename(tmp, join(this.blobDir, sha256));
+      return { sha256, size };
     } catch (err) {
       await rm(tmp, { force: true });
       throw err;
     }
-    if (size === 0) {
-      await rm(tmp, { force: true });
-      throw Errors.badRequest('The file is empty.');
+  }
+
+  /**
+   * Adds or replaces many files as ONE new modpack version, so players never get half an update.
+   * With `replace`, files that are not in the list are removed from the pack.
+   */
+  async publish(input: unknown, replace: boolean): Promise<PublishResult> {
+    const files = this.checkPublishInput(input);
+    const result = await this.db.$transaction(async (tx) => {
+      // Locks the row, so two publishes at the same time run one after the other.
+      const state = await tx.modpackState.upsert({
+        where: { id: 1 },
+        update: { updatedAt: new Date() },
+        create: { id: 1 },
+      });
+      const current = new Map((await tx.modpackFile.findMany()).map((f) => [f.path, f.sha256]));
+      const changed = files.filter((f) => current.get(f.path) !== f.sha256);
+      const listed = new Set(files.map((f) => f.path));
+      const removed = replace ? [...current.keys()].filter((path) => !listed.has(path)) : [];
+
+      // Windows ignores upper/lower case, so "Foo.jar" and "foo.jar" would be the same file.
+      const seen = new Map<string, string>();
+      for (const path of [...current.keys(), ...listed].filter((p) => !removed.includes(p))) {
+        const other = seen.get(path.toLowerCase());
+        if (other !== undefined && other !== path) {
+          throw Errors.badRequest(`"${path}" and "${other}" differ only in upper/lower case.`);
+        }
+        seen.set(path.toLowerCase(), path);
+      }
+      if (changed.length === 0 && removed.length === 0) {
+        return { version: state.version, changed: 0, removed: 0, dropped: [] };
+      }
+
+      await tx.modpackFile.deleteMany({ where: { path: { in: removed } } });
+      for (const { path, sha256, size } of changed) {
+        await tx.modpackFile.upsert({
+          where: { path },
+          update: { sha256, size },
+          create: { path, sha256, size },
+        });
+      }
+      const { version } = await tx.modpackState.update({
+        where: { id: 1 },
+        data: { version: { increment: 1 } },
+      });
+      const dropped = [...changed.map((f) => f.path), ...removed].flatMap(
+        (path) => current.get(path) ?? [],
+      );
+      return { version, changed: changed.length, removed: removed.length, dropped };
+    }, PUBLISH_TIMEOUT);
+    const { dropped, ...summary } = result;
+    await this.removeUnusedBlobs(dropped);
+    return summary;
+  }
+
+  private checkPublishInput(input: unknown) {
+    if (!Array.isArray(input)) throw Errors.badRequest('files must be a list.');
+    const files = new Map<string, { path: string; sha256: string; size: number }>();
+    for (const item of input as { path?: unknown; sha256?: unknown }[]) {
+      const { path, sha256 } = item ?? {};
+      if (typeof path !== 'string' || !isSafeModpackPath(path)) {
+        throw Errors.badRequest(
+          `Invalid path "${String(path)}". Use e.g. "mods/name.jar" or "config/name.json".`,
+        );
+      }
+      const blob = typeof sha256 === 'string' ? this.blobPath(sha256) : null;
+      if (!blob) throw Errors.badRequest(`${path} has not been uploaded yet.`);
+      files.set(path, { path, sha256: sha256 as string, size: statSync(blob).size });
     }
+    return [...files.values()];
+  }
 
-    const sha256 = hash.digest('hex');
-    await rename(tmp, join(this.blobDir, sha256));
-
-    const previous = await this.db.modpackFile.findUnique({ where: { path } });
-    const file = await this.db.modpackFile.upsert({
-      where: { path },
-      update: { sha256, size },
-      create: { path, sha256, size },
-    });
-    if (previous?.sha256 !== sha256) await this.bumpVersion();
-    if (previous && previous.sha256 !== sha256) await this.removeBlobIfUnused(previous.sha256);
-    return file;
+  /** Uploads a single file and publishes it right away. */
+  async putFile(path: string, content: Readable) {
+    if (!isSafeModpackPath(path)) {
+      throw Errors.badRequest('Invalid path. Use e.g. "mods/name.jar" or "config/name.json".');
+    }
+    const { sha256, size } = await this.storeBlob(content);
+    if (size === 0) throw Errors.badRequest('The file is empty.');
+    await this.publish([{ path, sha256 }], false);
+    return this.db.modpackFile.findUniqueOrThrow({ where: { path } });
   }
 
   async deleteFile(path: string) {
     const file = await this.db.modpackFile.findUnique({ where: { path } });
     if (!file) throw Errors.notFound('File not found.');
-    await this.db.modpackFile.delete({ where: { path } });
-    await this.bumpVersion();
-    await this.removeBlobIfUnused(file.sha256);
+    await this.state();
+    await this.db.$transaction([
+      this.db.modpackFile.delete({ where: { path } }),
+      this.db.modpackState.update({ where: { id: 1 }, data: { version: { increment: 1 } } }),
+    ]);
+    await this.removeUnusedBlobs([file.sha256]);
     return file;
   }
 
@@ -136,8 +206,25 @@ export class ModpackStore {
     });
   }
 
-  private async removeBlobIfUnused(sha256: string) {
-    const stillUsed = await this.db.modpackFile.count({ where: { sha256 } });
-    if (stillUsed === 0) await rm(join(this.blobDir, sha256), { force: true });
+  /**
+   * Deletes stored files that no modpack entry uses. Recent ones are kept for a day: they may
+   * belong to an upload in progress, or to a player who is still downloading the old version.
+   */
+  private async removeUnusedBlobs(justDropped: string[]) {
+    // Start the one-day countdown now for files that were in the pack until this change.
+    const now = new Date();
+    for (const sha256 of justDropped) {
+      await utimes(join(this.blobDir, sha256), now, now).catch(() => undefined);
+    }
+    const used = new Set(
+      (await this.db.modpackFile.findMany({ select: { sha256: true } })).map((f) => f.sha256),
+    );
+    const cutoff = Date.now() - UNUSED_BLOB_TTL_MS;
+    for (const name of await readdir(this.blobDir).catch(() => [])) {
+      if (used.has(name)) continue;
+      const path = join(this.blobDir, name);
+      const info = await stat(path).catch(() => null);
+      if (info && info.mtimeMs < cutoff) await rm(path, { force: true });
+    }
   }
 }

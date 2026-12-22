@@ -5,6 +5,7 @@
  * script) cannot read it. SameSite=Strict stops other websites from using it.
  */
 import { randomBytes } from 'node:crypto';
+import { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Db } from '../db.js';
 import type { User } from '../generated/prisma/client.js';
@@ -229,7 +230,7 @@ export async function adminRoutes(
           throw Errors.badRequest('Send the file with Content-Type: application/octet-stream.');
         }
         const path = req.query.path ?? '';
-        const file = await deps.modpack.putFile(path, req.body as import('node:stream').Readable);
+        const file = await deps.modpack.putFile(path, req.body as Readable);
         await audit(
           db,
           req.admin!.id,
@@ -241,6 +242,26 @@ export async function adminRoutes(
           },
         );
         return file;
+      },
+    );
+
+    // Uploading a whole pack: send each new file to /blobs, then publish them all at once.
+    protectedApp.put('/modpack/blobs', { bodyLimit: 300 * 1024 * 1024 }, async (req) => {
+      if (!req.headers['content-type']?.startsWith('application/octet-stream')) {
+        throw Errors.badRequest('Send the file with Content-Type: application/octet-stream.');
+      }
+      // Fastify leaves the body empty for 0-byte files, which some mods do ship as configs.
+      return deps.modpack.storeBlob((req.body as Readable | undefined) ?? Readable.from([]));
+    });
+
+    protectedApp.post<{ Body: { files?: unknown; replace?: unknown } }>(
+      '/modpack/publish',
+      { bodyLimit: 10 * 1024 * 1024 },
+      async (req) => {
+        const replace = req.body?.replace === true;
+        const result = await deps.modpack.publish(req.body?.files, replace);
+        await audit(db, req.admin!.id, 'modpack.publish', undefined, { ...result, replace });
+        return result;
       },
     );
 

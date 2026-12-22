@@ -1,7 +1,9 @@
+import { MODPACK_FOLDERS } from '@mc/shared';
 import { useState, type FormEvent } from 'react';
 import { api, uploadModpackFile, type ModpackFile, type ModpackState } from '../api';
 import { formatBytes, formatDate } from '../format';
 import { useLoad } from '../useLoad';
+import { FolderUpload } from './FolderUpload';
 
 const loadModpack = () => api<{ state: ModpackState; files: ModpackFile[] }>('GET', '/modpack');
 
@@ -71,6 +73,18 @@ export function ModpackPage() {
         onError={setActionError}
       />
 
+      <FolderUpload
+        current={data.files}
+        onDone={(text) => {
+          setMessage(text);
+          reload();
+        }}
+        onError={(text) => {
+          setMessage('');
+          setActionError(text);
+        }}
+      />
+
       <form className="card inline" onSubmit={upload}>
         <label>
           Folder
@@ -81,10 +95,9 @@ export function ModpackPage() {
             placeholder="mods"
           />
           <datalist id="folders">
-            <option value="mods" />
-            <option value="config" />
-            <option value="resourcepacks" />
-            <option value="shaderpacks" />
+            {MODPACK_FOLDERS.map((name) => (
+              <option key={name} value={name} />
+            ))}
           </datalist>
         </label>
         <label className="grow">

@@ -120,19 +120,32 @@ server runs on the same machine, add 6-8 GB RAM. These steps assume Ubuntu 24.04
    Generate secrets with `openssl rand -hex 32` and the signing key with
    `pnpm --filter @mc/backend generate-key` on your PC. **Generate the signing key once**; if it
    changes, restart the Minecraft server.
-5. **Private images only:** if the repo is private, log in to GHCR once with a GitHub token that
+5. **Let the VPS download the backend image.** GitHub makes a new image private at first, even for a
+   public repo. After the first release open your GitHub profile → **Packages** →
+   `mc-launcher-backend` → **Package settings** → **Change visibility** → **Public**. To keep it
+   private instead, log in to GHCR once with a GitHub token that
    has `read:packages`: `echo <token> | docker login ghcr.io -u <github-user> --password-stdin`.
 6. **First deploy:** make a release (see below), then run the **Deploy** workflow. It copies
    `docker-compose.yml`, `Caddyfile` and `backup.sh` to the VPS and starts everything.
 7. **Create your admin:**
    ```bash
+   cd ~/mc-launcher/infra
    docker compose exec backend node dist/scripts/create-admin.js YourName
    ```
-   Open `https://mc.example.com/admin/`, log in, and change nothing else yet.
+   It prints your password. Open `https://mc.example.com/admin/` and log in.
 
 **Backups** are written daily to `~/mc-launcher/infra/backups` (kept 14 days). Copy them
-off the server now and then. Restore:
-`gunzip -c backups/db-XXXX.sql.gz | docker compose exec -T postgres psql -U mc mc_launcher`.
+off the server now and then, together with `.env` (it holds the signing key). Uploaded modpack
+files are not in the backup: keep your prepared modpack folder, so you can upload it again.
+
+To restore (this replaces the current data):
+
+```bash
+cd ~/mc-launcher/infra
+docker compose stop backend
+gunzip -c backups/db-XXXX.sql.gz | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U mc mc_launcher
+docker compose start backend
+```
 
 ## Minecraft server setup
 
@@ -189,6 +202,13 @@ Minecraft and Fabric loader versions are **not** in this file: set them in the a
 
 ## Adding or updating a mod
 
+**The whole pack at once** (first setup or a big update): prepare a folder with `mods`, `config`
+and so on inside. In the admin panel open **Modpack** → **Upload a whole modpack folder**, choose
+it, check the summary and click **Publish to players**. Only new and changed files are uploaded,
+and players get everything together as one new version.
+
+**Single files:**
+
 1. Admin panel → **Modpack** → folder `mods` → choose the jar(s) → **Upload**. Uploading a file
    with the same name replaces it. Config files go into `config` (e.g. `config/cobblemon`).
 2. The modpack version goes up by one. Players get the change the next time they press
@@ -215,6 +235,8 @@ To remove a mod, click **Remove** next to it (and remove it from the server too)
      launchers update themselves from here),
    - `launcher-guard-1.0.0.jar` to the same release,
    - `ghcr.io/<owner>/mc-launcher-backend:1.0.0` and `:latest`.
+     The release stays a hidden draft until all of these are ready. It stops right away if
+     `launcher.config.ts` still has example addresses or the tag is not on `main`.
 4. Deploy the backend: GitHub → **Actions** → **Deploy** → **Run workflow** → version `1.0.0`.
 5. Share the installer link in Discord for new players. The installer is not code-signed, so
    Windows SmartScreen shows "Windows protected your PC" → **More info** → **Run anyway**.

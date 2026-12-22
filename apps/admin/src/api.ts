@@ -23,9 +23,18 @@ export async function api<T = unknown>(
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (res.status === 204) return undefined as T;
+  return readResponse<T>(res);
+}
+
+/** Fired on `window` when the admin session has expired, so the app can show the login page. */
+export const LOGGED_OUT_EVENT = 'admin:logged-out';
+
+async function readResponse<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
-  if (!res.ok)
+  if (!res.ok) {
+    if (res.status === 401) window.dispatchEvent(new Event(LOGGED_OUT_EVENT));
     throw new ApiError(res.status, data.errorMessage ?? `Request failed (${res.status})`);
+  }
   return data as T;
 }
 
@@ -37,9 +46,24 @@ export async function uploadModpackFile(path: string, file: File): Promise<Modpa
     headers: { 'Content-Type': 'application/octet-stream' },
     body: file,
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data.errorMessage ?? `Upload failed (${res.status})`);
-  return data as ModpackFile;
+  return readResponse<ModpackFile>(res);
+}
+
+/** Uploads a file's content without adding it to the pack yet (see /modpack/publish). */
+export async function uploadBlob(file: File): Promise<{ sha256: string; size: number }> {
+  const res = await fetch('/api/admin/modpack/blobs', {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: file,
+  });
+  return readResponse(res);
+}
+
+export interface PublishResult {
+  version: number;
+  changed: number;
+  removed: number;
 }
 
 export interface ModpackFile {
