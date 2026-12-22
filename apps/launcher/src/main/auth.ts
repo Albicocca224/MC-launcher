@@ -9,6 +9,9 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import type { LocalizedText } from '../i18n';
 import { serverErrorText, UserError } from './errors';
 
+/** Give up on a silent server instead of leaving the player on a loading screen. */
+const REQUEST_TIMEOUT_MS = 20_000;
+
 export interface StoredSession {
   accessToken: string;
   clientToken: string;
@@ -51,6 +54,7 @@ export class AuthClient {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...headers },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch {
       throw new AuthError({ key: 'error.offline' }, false);
@@ -82,6 +86,17 @@ export class AuthClient {
       clientToken,
     });
     return this.toSession(res);
+  }
+
+  /**
+   * Checks that the stored token still works, without replacing it. Used when the launcher
+   * starts: a running game keeps using the token it was started with, so it must stay valid.
+   */
+  async validate(session: StoredSession) {
+    await this.post('/api/yggdrasil/authserver/validate', {
+      accessToken: session.accessToken,
+      clientToken: session.clientToken,
+    });
   }
 
   /** Swaps the stored token for a fresh one. Throws AuthError(rejected=true) if logged out. */

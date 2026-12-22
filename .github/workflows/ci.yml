@@ -68,6 +68,15 @@ jobs:
       - run: pnpm build:shared
       - run: pnpm --filter @mc/launcher test
       - run: pnpm --filter @mc/launcher build
+      - name: Build the installer and check that auto-update can find it
+        working-directory: apps/launcher
+        shell: bash
+        run: |
+          pnpm exec electron-builder --win --publish never
+          # GitHub keeps this exact file name only if it has no spaces.
+          file=$(sed -n 's/^path: //p' release/latest.yml)
+          echo "latest.yml points to: $file"
+          test -f "release/$file"
 
   guard-mod:
     name: Guard mod (Gradle build + JUnit)

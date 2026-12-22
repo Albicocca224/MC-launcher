@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createWriteStream } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
+import { once } from 'node:events';
+import { mkdir, open } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import type { InstalledGame } from './install';
 import { resolveArguments } from './rules';
@@ -76,19 +76,23 @@ export function buildLaunchArgs(opts: LaunchOptions): string[] {
 /**
  * Starts Minecraft. Output goes to launcher-logs/game.log inside the game folder,
  * which is the first place to look when the game does not start.
+ * Throws if Java itself cannot be started (e.g. removed by an antivirus).
  */
 export async function startGame(opts: LaunchOptions): Promise<ChildProcess> {
   await mkdir(opts.gameDir, { recursive: true });
   const logDir = join(opts.gameDir, 'launcher-logs');
   await mkdir(logDir, { recursive: true });
-  const log = createWriteStream(join(logDir, 'game.log'));
-
-  const child = spawn(opts.game.javaPath, buildLaunchArgs(opts), {
-    cwd: opts.gameDir,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    windowsHide: true,
-  });
-  child.stdout?.pipe(log);
-  child.stderr?.pipe(log);
-  return child;
+  const log = await open(join(logDir, 'game.log'), 'w');
+  try {
+    // The game writes straight to the file, so logging continues if the launcher is closed.
+    const child = spawn(opts.game.javaPath, buildLaunchArgs(opts), {
+      cwd: opts.gameDir,
+      stdio: ['ignore', log.fd, log.fd],
+      windowsHide: true,
+    });
+    await once(child, 'spawn'); // rejects if the process could not start
+    return child;
+  } finally {
+    await log.close(); // the game has its own copy of the file handle
+  }
 }
