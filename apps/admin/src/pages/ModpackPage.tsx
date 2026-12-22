@@ -98,6 +98,7 @@ export function ModpackPage() {
             {MODPACK_FOLDERS.map((name) => (
               <option key={name} value={name} />
             ))}
+            <option value="defaults/config" />
           </datalist>
         </label>
         <label className="grow">

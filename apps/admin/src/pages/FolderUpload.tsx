@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { api, uploadBlob, type ModpackFile, type PublishResult } from '../api';
 import { formatBytes } from '../format';
-import { makePlan, sortFiles, type Plan, type PlannedFile } from '../modpackPlan';
+import {
+  isInsidePackFolder,
+  makePlan,
+  sortFiles,
+  type Plan,
+  type PlannedFile,
+} from '../modpackPlan';
 
 async function sha256(file: File): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
@@ -36,6 +42,8 @@ export function FolderUpload(props: {
         setBusy(`Checking ${i + 1}/${sorted.accepted.length}: ${path}`);
         files.push({ path, file, sha256: await sha256(file) });
       }
+      // Choosing only e.g. "mods" must not remove everything else by default.
+      setReplace(!isInsidePackFolder(list[0]!.webkitRelativePath));
       setPlan(makePlan(files, props.current));
       setSkipped(sorted.skipped);
     } catch (err) {

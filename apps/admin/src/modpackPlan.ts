@@ -1,15 +1,18 @@
 import { isSafeModpackPath, MODPACK_FOLDERS } from '@mc/shared';
 
+/** True if the path starts in a modpack folder, i.e. the admin chose "mods", not the whole pack. */
+export function isInsidePackFolder(relativePath: string): boolean {
+  const root = relativePath.split('/')[0]!;
+  return root === 'defaults' || (MODPACK_FOLDERS as readonly string[]).includes(root);
+}
+
 /**
  * Turns the path of a file in a chosen folder into its path in the modpack.
  * "MyPack/mods/a.jar" -> "mods/a.jar". Choosing the "mods" folder itself also works.
  */
 export function toModpackPath(relativePath: string): string {
-  const [root, ...rest] = relativePath.split('/');
-  const choseModpackFolder =
-    (MODPACK_FOLDERS as readonly string[]).includes(root!) &&
-    !(MODPACK_FOLDERS as readonly string[]).includes(rest[0]!);
-  return choseModpackFolder ? relativePath : rest.join('/');
+  if (isInsidePackFolder(relativePath)) return relativePath;
+  return relativePath.split('/').slice(1).join('/');
 }
 
 export interface PlannedFile<F> {

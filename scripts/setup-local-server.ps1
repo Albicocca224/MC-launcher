@@ -6,11 +6,13 @@
   Creates ./local-server with:
     - the Fabric server launcher for the Minecraft/loader versions from your local modpack
     - authlib-injector (so the server checks logins against your local backend)
-    - Fabric API, and the guard mod if you have built or downloaded it
+    - the mods from build/modpack/server (see scripts/prepare-modpack.mjs), or only Fabric API
+      if you have not prepared a modpack
+    - the guard mod if you have built or downloaded it
     - server.properties, eula.txt, config/launcher-guard.json and start.bat
 
   Run it again any time; it only re-downloads what is missing.
-  Needs: Java 21 on PATH, and the backend running (pnpm dev:backend) for the versions.
+  Needs: Java 21 (on PATH, or the one the launcher installed), and the backend running (pnpm dev:backend) for the versions.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\setup-local-server.ps1
@@ -47,18 +49,22 @@ function Read-DotEnv([string]$Path) {
 }
 
 Write-Host '== Checking Java'
-try {
+# Cobblemon refuses to start on anything but Java 21, so a newer Java does not work either.
+function Test-Java21([string]$Java) {
   # java prints its version to stderr; don't let PowerShell treat that as an error.
   $ErrorActionPreference = 'Continue'
-  $javaVersion = (& java -version 2>&1 | Select-Object -First 1).ToString()
-  $ErrorActionPreference = 'Stop'
-  Write-Host "  $javaVersion"
-  if ($javaVersion -notmatch '"(2[1-9]|[3-9]\d)') {
-    Write-Warning 'Minecraft 1.21.1 needs Java 21. Install Temurin 21 from https://adoptium.net'
-  }
-} catch {
-  throw 'Java was not found. Install Temurin 21 from https://adoptium.net and reopen the terminal.'
+  try { return (& $Java -version 2>&1 | Select-Object -First 1).ToString() -match '"21[."]' } catch { return $false }
 }
+$java = 'java'
+if (-not (Test-Java21 $java)) {
+  # The launcher downloads its own Java 21 the first time someone presses Play. Use that one.
+  $java = Get-ChildItem "$env:APPDATA\Cobblemon Launcher\runtime\java-21\jre" -Recurse -Filter java.exe -ErrorAction SilentlyContinue |
+    Select-Object -First 1 -ExpandProperty FullName
+  if (-not $java -or -not (Test-Java21 $java)) {
+    throw 'Java 21 was not found. Install Temurin 21 from https://adoptium.net and reopen the terminal.'
+  }
+}
+Write-Host "  Java 21: $java"
 
 Write-Host '== Reading versions from the local modpack'
 try {
@@ -87,8 +93,18 @@ if ((Get-FileHash $authlib -Algorithm SHA256).Hash.ToLower() -ne $AuthlibSha256)
   throw 'authlib-injector download has the wrong checksum. Run the script again.'
 }
 
-$fabricApi = "fabric-api-$FabricApiVersion.jar"
-Get-File "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/$FabricApiVersion/$fabricApi" "$ServerDir\mods\$fabricApi"
+$packDir = Join-Path $PSScriptRoot '..\build\modpack\server'
+if (Test-Path "$packDir\mods") {
+  Write-Host '== Copying the modpack prepared by scripts/prepare-modpack.mjs'
+  # Replace the old mods, so two versions of the same mod never end up together. Keep the guard.
+  Get-ChildItem "$ServerDir\mods" -Filter '*.jar' |
+    Where-Object { $_.Name -notlike 'launcher-guard-*' } | Remove-Item
+  Copy-Item "$packDir\*" $ServerDir -Recurse -Force
+  Write-Host "  copied $((Get-ChildItem "$packDir\mods").Count) mods"
+} else {
+  $fabricApi = "fabric-api-$FabricApiVersion.jar"
+  Get-File "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/$FabricApiVersion/$fabricApi" "$ServerDir\mods\$fabricApi"
+}
 
 Write-Host '== Guard mod'
 $guard = Get-ChildItem (Join-Path $PSScriptRoot '..\mods\guard\build\libs') -Filter 'launcher-guard-*.jar' -ErrorAction SilentlyContinue |
@@ -129,7 +145,7 @@ if (-not $guardKey) {
 @echo off
 rem Starts the local test server. authlib-injector sends login checks to the local backend.
 cd /d "%~dp0"
-java -Xmx$Memory -javaagent:authlib-injector.jar=$BackendUrl/api/yggdrasil -jar $serverJar nogui
+"$java" -Xmx$Memory -javaagent:authlib-injector.jar=$BackendUrl/api/yggdrasil -jar $serverJar nogui
 pause
 "@ | Set-Content "$ServerDir\start.bat" -Encoding ASCII
 

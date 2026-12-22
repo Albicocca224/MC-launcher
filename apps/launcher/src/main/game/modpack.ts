@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
-import { isSafeModpackPath, STRICT_FOLDERS, type Manifest } from '@mc/shared';
+import { defaultFileTarget, isSafeModpackPath, STRICT_FOLDERS, type Manifest } from '@mc/shared';
 import { UserError } from '../errors';
-import { downloadAll, fetchJson, type DownloadProgress } from './download';
+import { downloadAll, fetchJson, type DownloadProgress, type DownloadTask } from './download';
 
 /** Downloads the modpack manifest and refuses anything that could write outside the game folder. */
 export async function fetchManifest(backendUrl: string, fetchFn?: typeof fetch): Promise<Manifest> {
@@ -49,8 +49,9 @@ const isStrict = (path: string) =>
  * Makes the game folder match the manifest:
  *  1. download missing or changed files (checked by SHA-256). Outside mods/, a file the player
  *     edited (e.g. a mod's settings) is kept until the modpack ships a new version of it,
- *  2. delete anything in mods/ that is not in the manifest, so players can't add their own mods,
- *  3. delete other files that an older modpack version installed and the new one dropped.
+ *  2. copy starting settings ("defaults/...") the player does not have yet,
+ *  3. delete anything in mods/ that is not in the manifest, so players can't add their own mods,
+ *  4. delete other files that an older modpack version installed and the new one dropped.
  * Returns the paths that were deleted.
  */
 export async function syncModpack(
@@ -60,18 +61,22 @@ export async function syncModpack(
 ): Promise<string[]> {
   const fullPath = (path: string) => join(gameDir, ...path.split('/'));
   const installed = await loadInstalled(gameDir);
-  const keepAsIs = (path: string, sha256: string) =>
-    !isStrict(path) && installed.get(path) === sha256 && existsSync(fullPath(path));
 
-  await downloadAll(
-    manifest.files
-      .filter((f) => !keepAsIs(f.path, f.sha256))
-      .map((f) => ({ url: f.url, dest: fullPath(f.path), sha256: f.sha256, size: f.size })),
-    options,
-  );
+  const tasks: DownloadTask[] = [];
+  for (const f of manifest.files) {
+    const target = defaultFileTarget(f.path);
+    const dest = fullPath(target ?? f.path);
+    const unchangedInPack = !isStrict(f.path) && installed.get(f.path) === f.sha256;
+    // Never undo the player's own settings (see 1 and 2 above).
+    if ((target !== null || unchangedInPack) && existsSync(dest)) continue;
+    tasks.push({ url: f.url, dest, sha256: f.sha256, size: f.size });
+  }
+  await downloadAll(tasks, options);
 
   // Windows ignores upper/lower case in file names, so compare without it.
-  const wanted = new Set(manifest.files.map((f) => f.path.toLowerCase()));
+  const wanted = new Set(
+    manifest.files.map((f) => (defaultFileTarget(f.path) ?? f.path).toLowerCase()),
+  );
   const candidates = new Set(installed.keys());
   for (const folder of STRICT_FOLDERS) {
     for (const path of await listFiles(join(gameDir, folder), gameDir)) candidates.add(path);

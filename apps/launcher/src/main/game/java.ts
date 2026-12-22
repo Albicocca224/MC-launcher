@@ -79,7 +79,7 @@ export async function ensureJava(
   const archive = join(installDir, pkg.name);
   await downloadAll([{ url: pkg.link, dest: archive, sha256: pkg.checksum, size: pkg.size }], {
     fetchFn,
-    onProgress: (p) => onProgress?.(p.doneFiles / p.totalFiles),
+    onProgress: (p) => onProgress?.(p.fraction),
   });
 
   const jreDir = join(installDir, 'jre');

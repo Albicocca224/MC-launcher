@@ -7,7 +7,8 @@ describe('toModpackPath', () => {
     ['MyPack/config/x/y.json', 'config/x/y.json'],
     ['mods/a.jar', 'mods/a.jar'],
     ['config/x/y.json', 'config/x/y.json'],
-    ['config/mods/a.jar', 'mods/a.jar'], // a pack folder that happens to be called "config"
+    ['client/defaults/config/a.json', 'defaults/config/a.json'],
+    ['defaults/config/a.json', 'defaults/config/a.json'],
   ])('%s -> %s', (from, to) => expect(toModpackPath(from)).toBe(to));
 });
 

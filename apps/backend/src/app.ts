@@ -50,8 +50,9 @@ export async function buildApp({ config, db }: AppDeps): Promise<FastifyInstance
   app.setErrorHandler((err: unknown, req, reply) => {
     if (err instanceof ApiError) return reply.code(err.statusCode).send(err.toJSON());
     const e = err as { statusCode?: number; message?: string; code?: string };
-    // Two requests created the same thing at once (e.g. the same username).
-    if (e.code === 'P2002') return reply.code(409).send(Errors.conflict('Already taken.').toJSON());
+    // Two players registered the same username at the same moment.
+    if (e.code === 'P2002')
+      return reply.code(409).send(Errors.conflict('That username is already taken.').toJSON());
     if (e.statusCode && e.statusCode < 500) {
       return reply.code(e.statusCode).send({ error: 'BadRequest', errorMessage: e.message });
     }

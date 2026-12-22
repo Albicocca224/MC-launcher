@@ -14,8 +14,9 @@ export class UserError extends Error {
 /** Turns anything that was thrown into a text the UI can translate. */
 export function toLocalizedText(err: unknown): LocalizedText {
   if (err instanceof UserError) return err.text;
-  // Node's fetch throws exactly this when there is no connection.
-  if (err instanceof TypeError && err.message === 'fetch failed') return { key: 'error.offline' };
+  // Node's fetch throws exactly these when there is no connection, or it breaks mid-download.
+  if (err instanceof TypeError && ['fetch failed', 'terminated'].includes(err.message))
+    return { key: 'error.offline' };
   return {
     key: 'error.unexpected',
     params: { details: err instanceof Error ? err.message : String(err) },

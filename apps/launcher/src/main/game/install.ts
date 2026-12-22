@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { LocalizedText, MessageKey, MessageParams } from '../../i18n';
 import { ensureAuthlibInjector } from './authlib';
-import { downloadAll } from './download';
+import { downloadAll, type DownloadProgress } from './download';
 import { ensureJava } from './java';
 import {
   assetTasks,
@@ -51,8 +51,8 @@ export async function installGame(opts: InstallOptions): Promise<InstalledGame> 
   const { dataDir, mcVersion, loaderVersion, platform, fetchFn } = opts;
   const progress = (key: MessageKey, fraction: number, params?: MessageParams) =>
     opts.onProgress?.({ message: { key, params }, fraction });
-  const counter = (key: MessageKey) => (p: { doneFiles: number; totalFiles: number }) =>
-    progress(key, p.totalFiles ? p.doneFiles / p.totalFiles : 1, {
+  const counter = (key: MessageKey) => (p: DownloadProgress) =>
+    progress(key, p.fraction, {
       done: p.doneFiles,
       total: p.totalFiles,
     });
