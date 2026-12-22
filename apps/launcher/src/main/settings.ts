@@ -1,9 +1,12 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { totalmem } from 'node:os';
+import { isLanguage, type Language } from '../i18n';
 
 export interface Settings {
   /** Memory given to Minecraft, in MB. */
   ramMb: number;
+  /** Not set until the player picks one; until then we follow the system language. */
+  language?: Language;
 }
 
 const GB = 1024;
@@ -24,17 +27,25 @@ export function clampRam(ramMb: number, totalMb?: number): number {
   return Math.min(maxRamMb(totalMb), Math.max(MIN_RAM_MB, rounded));
 }
 
+/** Fills in defaults and drops anything invalid (the player may have edited the file). */
+function cleanSettings(data: Partial<Settings>): Settings {
+  return {
+    ramMb: clampRam(typeof data.ramMb === 'number' ? data.ramMb : defaultRamMb()),
+    language: isLanguage(data.language) ? data.language : undefined,
+  };
+}
+
 export async function loadSettings(file: string): Promise<Settings> {
   try {
-    const data = JSON.parse(await readFile(file, 'utf8')) as Partial<Settings>;
-    return { ramMb: clampRam(data.ramMb ?? defaultRamMb()) };
+    return cleanSettings(JSON.parse(await readFile(file, 'utf8')) as Partial<Settings>);
   } catch {
-    return { ramMb: defaultRamMb() };
+    return cleanSettings({});
   }
 }
 
-export async function saveSettings(file: string, settings: Settings): Promise<Settings> {
-  const clean = { ramMb: clampRam(settings.ramMb) };
-  await writeFile(file, JSON.stringify(clean, null, 2));
-  return clean;
+/** Changes the given settings and keeps the others. */
+export async function updateSettings(file: string, changes: Partial<Settings>): Promise<Settings> {
+  const settings = cleanSettings({ ...(await loadSettings(file)), ...changes });
+  await writeFile(file, JSON.stringify(settings, null, 2));
+  return settings;
 }

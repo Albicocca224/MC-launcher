@@ -1,6 +1,7 @@
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { isSafeModpackPath, STRICT_FOLDERS, type Manifest } from '@mc/shared';
+import { UserError } from '../errors';
 import { downloadAll, fetchJson, type DownloadProgress } from './download';
 
 /** Downloads the modpack manifest and refuses anything that could write outside the game folder. */
@@ -8,7 +9,7 @@ export async function fetchManifest(backendUrl: string, fetchFn?: typeof fetch):
   const manifest = await fetchJson<Manifest>(`${backendUrl}/api/modpack/manifest`, fetchFn);
   for (const file of manifest.files) {
     if (!isSafeModpackPath(file.path) || !/^[0-9a-f]{64}$/.test(file.sha256)) {
-      throw new Error(`The server sent an invalid modpack file: ${file.path}`);
+      throw new UserError('error.badModpackFile', { path: file.path });
     }
   }
   return manifest;

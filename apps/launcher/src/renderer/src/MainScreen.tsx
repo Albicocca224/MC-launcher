@@ -1,31 +1,49 @@
 import { useEffect, useState } from 'react';
 import { launcherConfig } from '../../../launcher.config';
-import type { GameStatus, Profile, RamSettings, UpdateStatus } from '../../preload/api';
+import type { GameStatus, LauncherSettings, Profile, UpdateStatus } from '../../preload/api';
+import { LanguageSwitch, useI18n } from './i18n';
+import type { BallMood } from './scene/scene';
+import { SceneCanvas } from './scene/SceneCanvas';
+import { SettingsDialog } from './SettingsDialog';
 
-export function MainScreen({ profile, onLogout }: { profile: Profile; onLogout: () => void }) {
+interface Props {
+  profile: Profile;
+  initialSettings: LauncherSettings;
+  onLogout: () => void;
+}
+
+const MOODS: Record<GameStatus['state'], BallMood> = {
+  idle: 'idle',
+  installing: 'catching',
+  running: 'caught',
+  error: 'broken',
+};
+
+export function MainScreen({ profile, initialSettings, onLogout }: Props) {
+  const { t } = useI18n();
   const [status, setStatus] = useState<GameStatus>({ state: 'idle' });
-  const [ram, setRam] = useState<RamSettings | null>(null);
+  const [settings, setSettings] = useState(initialSettings);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [update, setUpdate] = useState<UpdateStatus>({ state: 'none' });
 
   useEffect(() => window.launcher.onStatus(setStatus), []);
   useEffect(() => window.launcher.onUpdate(setUpdate), []);
+  // Memory may have been changed before the player logged out and in again.
   useEffect(() => {
-    void window.launcher.getSettings().then(setRam);
+    void window.launcher.getSettings().then(setSettings);
   }, []);
 
   const busy = status.state === 'installing' || status.state === 'running';
 
   async function play() {
-    setStatus({ state: 'installing', message: 'Preparing', fraction: 0 });
+    setStatus({ state: 'installing', message: { key: 'progress.preparing' }, fraction: 0 });
     // Errors are also sent through onStatus, so we only need to catch here.
     await window.launcher.play().catch(() => undefined);
   }
 
-  async function changeRam(mb: number) {
-    if (!ram) return;
-    setRam({ ...ram, ramMb: mb });
-    const saved = await window.launcher.setRam(mb);
-    setRam((r) => (r ? { ...r, ramMb: saved } : r));
+  async function changeRam(ramMb: number) {
+    setSettings((s) => ({ ...s, ramMb }));
+    await window.launcher.setRam(ramMb);
   }
 
   async function logout() {
@@ -34,76 +52,103 @@ export function MainScreen({ profile, onLogout }: { profile: Profile; onLogout: 
   }
 
   return (
-    <div className="screen main">
+    <main className="screen">
+      <SceneCanvas mood={MOODS[status.state]} ballX={160} />
+
       <header className="topbar">
-        <strong>{launcherConfig.serverName}</strong>
+        <h1 className="logo">{launcherConfig.serverName}</h1>
         <span className="spacer" />
-        <span className="muted">
-          Logged in as <strong className="text">{profile.username}</strong>
-        </span>
-        <button onClick={logout} disabled={busy}>
-          Log out
-        </button>
+        <div className="trainer">
+          <span>
+            {t('trainer.label')} <strong>{profile.username}</strong>
+          </span>
+          <button onClick={logout} disabled={busy}>
+            {t('trainer.logout')}
+          </button>
+        </div>
+        <LanguageSwitch />
       </header>
 
       {update.state === 'ready' && (
-        <div className="update-banner">
-          Launcher version {update.version} is ready.
+        <div className="update" role="status">
+          {t('update.ready', { version: update.version })}
           <button
-            className="primary"
+            className="button gold"
             onClick={() => window.launcher.installUpdate()}
             disabled={busy}
           >
-            Restart to update
+            {t('update.install')}
           </button>
         </div>
       )}
 
-      <section className="hero">
-        <button className="play" onClick={play} disabled={busy}>
-          {status.state === 'running'
-            ? 'Playing'
-            : status.state === 'installing'
-              ? 'Updating…'
-              : 'Play'}
-        </button>
-        <div className="status">
-          {status.state === 'installing' && (
-            <>
-              <div className="progress">
-                <div style={{ width: `${Math.round(status.fraction * 100)}%` }} />
-              </div>
-              <span className="muted">{status.message}</span>
-            </>
-          )}
-          {status.state === 'running' && (
-            <span className="muted">Have fun! The game is running.</span>
-          )}
-          {status.state === 'error' && <span className="error">{status.message}</span>}
-        </div>
+      <section className="battle">
+        <StatusBox status={status} username={profile.username} />
+        <nav className="panel menu">
+          <button className="button primary play" onClick={play} disabled={busy}>
+            {t(
+              status.state === 'running'
+                ? 'menu.playing'
+                : status.state === 'installing'
+                  ? 'menu.updating'
+                  : 'menu.play',
+            )}
+          </button>
+          <button className="item" onClick={() => setSettingsOpen(true)}>
+            {t('menu.settings')}
+          </button>
+          <button className="item" onClick={() => window.launcher.openGameFolder()}>
+            {t('menu.folder')}
+          </button>
+          <button className="item" onClick={() => window.launcher.openDiscord()}>
+            {t('menu.discord')}
+          </button>
+        </nav>
       </section>
 
-      <footer className="bottombar">
-        {ram && (
-          <label className="ram">
-            Memory: <strong className="text">{(ram.ramMb / 1024).toFixed(1)} GB</strong>
-            <input
-              type="range"
-              min={ram.minRamMb}
-              max={ram.maxRamMb}
-              step={512}
-              value={ram.ramMb}
-              disabled={busy}
-              onChange={(e) => void changeRam(Number(e.target.value))}
-            />
-          </label>
-        )}
-        <span className="spacer" />
-        <button onClick={() => window.launcher.openGameFolder()}>Open game folder</button>
-        <button className="discord" onClick={() => window.launcher.openDiscord()}>
-          Discord
-        </button>
-      </footer>
+      {settingsOpen && (
+        <SettingsDialog
+          settings={settings}
+          locked={busy}
+          onRamChange={(mb) => void changeRam(mb)}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+    </main>
+  );
+}
+
+/** The text box at the bottom left, like the one in the battles. */
+function StatusBox({ status, username }: { status: GameStatus; username: string }) {
+  const { t, tText } = useI18n();
+  const percent = status.state === 'installing' ? Math.round(status.fraction * 100) : 0;
+  return (
+    <div className="dialog" aria-live="polite">
+      {status.state === 'idle' && <p>{t('dialog.idle', { name: username })}</p>}
+      {status.state === 'running' && <p>{t('dialog.running')}</p>}
+      {status.state === 'installing' && (
+        <>
+          <p>{tText(status.message)}</p>
+          <div className="exp">
+            <span aria-hidden="true">EXP</span>
+            <div
+              className="exp-bar"
+              role="progressbar"
+              aria-label={tText(status.message)}
+              aria-valuenow={percent}
+            >
+              <div style={{ width: `${percent}%` }} />
+            </div>
+            <span className="exp-value">{percent}%</span>
+          </div>
+        </>
+      )}
+      {status.state === 'error' && (
+        <>
+          <p>{t('dialog.error')}</p>
+          <p className="details">{tText(status.message)}</p>
+        </>
+      )}
     </div>
   );
 }

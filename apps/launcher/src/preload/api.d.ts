@@ -1,4 +1,8 @@
-/** Shape of `window.launcher`, shared by the main process, preload and the UI. */
+/**
+ * Shape of `window.launcher`, shared by the main process, preload and the UI.
+ * When a call fails, its promise rejects with a LocalizedText, not an Error.
+ */
+import type { Language, LocalizedText } from '../i18n';
 
 export interface Profile {
   username: string;
@@ -7,14 +11,17 @@ export interface Profile {
 
 export type GameStatus =
   | { state: 'idle' }
-  | { state: 'installing'; message: string; fraction: number }
+  | { state: 'installing'; message: LocalizedText; fraction: number }
   | { state: 'running' }
-  | { state: 'error'; message: string };
+  | { state: 'error'; message: LocalizedText };
 
-export interface RamSettings {
+export interface LauncherSettings {
   ramMb: number;
   minRamMb: number;
   maxRamMb: number;
+  language: Language;
+  /** Launcher version, e.g. "1.0.0". */
+  version: string;
 }
 
 export type UpdateStatus =
@@ -33,8 +40,9 @@ export interface LauncherApi {
   play(): Promise<void>;
   /** Subscribes to game status updates. Returns an unsubscribe function. */
   onStatus(callback: (status: GameStatus) => void): () => void;
-  getSettings(): Promise<RamSettings>;
+  getSettings(): Promise<LauncherSettings>;
   setRam(ramMb: number): Promise<number>;
+  setLanguage(language: Language): Promise<void>;
   openGameFolder(): Promise<void>;
   openDiscord(): Promise<void>;
   /** Subscribes to launcher self-update news. Returns an unsubscribe function. */
