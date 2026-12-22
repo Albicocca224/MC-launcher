@@ -12,6 +12,8 @@
     "dist": "pnpm build && electron-builder --win --publish never"
   },
   "devDependencies": {
+    "@fontsource/golos-text": "^5.3.1",
+    "@fontsource/handjet": "^5.3.2",
     "@mc/shared": "workspace:*",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

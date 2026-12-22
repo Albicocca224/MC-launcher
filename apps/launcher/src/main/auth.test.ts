@@ -40,7 +40,7 @@ describe('AuthClient', () => {
     );
     const err = await new AuthClient('https://mc.test', fn).login('Ash', 'bad').catch((e) => e);
     expect(err).toBeInstanceOf(AuthError);
-    expect(err.message).toBe('Invalid credentials.');
+    expect(err.text.key).toBe('error.invalidCredentials');
     expect(err.rejected).toBe(true);
   });
 
