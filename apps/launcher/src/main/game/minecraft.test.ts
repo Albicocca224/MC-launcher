@@ -1,7 +1,43 @@
+import { createHash } from 'node:crypto';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fabric, vanilla, windows } from './fixtures';
-import { assetTasks, libraryTasks, mergeFabric } from './minecraft';
+import {
+  assetTasks,
+  gameDirs,
+  libraryTasks,
+  loadFabricProfile,
+  loadVersionJson,
+  mergeFabric,
+  VERSION_MANIFEST_URL,
+} from './minecraft';
+
+const offline = (async () => {
+  throw new TypeError('fetch failed');
+}) as unknown as typeof fetch;
+
+describe('starting while Mojang or Fabric is down', () => {
+  it('reuses the version files saved by an earlier launch', async () => {
+    const dirs = gameDirs(await mkdtemp(join(tmpdir(), 'mc-')));
+    const body = JSON.stringify(vanilla);
+    const sha1 = createHash('sha1').update(body).digest('hex');
+    const online = (async (url: string) => {
+      if (url === VERSION_MANIFEST_URL) {
+        return Response.json({ versions: [{ id: '1.21.1', url: 'https://m/v.json', sha1 }] });
+      }
+      return url === 'https://m/v.json' ? new Response(body) : Response.json(fabric);
+    }) as unknown as typeof fetch;
+
+    await expect(loadVersionJson(dirs, '1.21.1', offline)).rejects.toThrow();
+    await loadVersionJson(dirs, '1.21.1', online);
+    await loadFabricProfile(dirs, '1.21.1', '0.19.5', online);
+
+    expect((await loadVersionJson(dirs, '1.21.1', offline)).id).toBe('1.21.1');
+    expect(await loadFabricProfile(dirs, '1.21.1', '0.19.5', offline)).toEqual(fabric);
+  });
+});
 
 describe('mergeFabric', () => {
   const merged = mergeFabric(vanilla, fabric);

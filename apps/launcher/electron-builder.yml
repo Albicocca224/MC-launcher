@@ -14,7 +14,9 @@ asar: true
 
 win:
   target: nsis
-  artifactName: ${productName}-Setup-${version}.${ext}
+  # No spaces here: GitHub renames release files with spaces, and then the file name in
+  # latest.yml no longer matches and auto-update cannot find the installer.
+  artifactName: Cobblemon-Launcher-Setup-${version}.${ext}
 nsis:
   # Installs per user (no admin rights needed) into %LOCALAPPDATA%.
   oneClick: true

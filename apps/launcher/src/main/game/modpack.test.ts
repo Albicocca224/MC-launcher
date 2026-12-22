@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -61,6 +61,53 @@ describe('syncModpack', () => {
       fetchFn: serve({ 'https://s/1': 'cobble', 'https://s/2': '{}' }),
     });
     expect(await readFile(join(dir, 'mods', 'cobblemon.jar'), 'utf8')).toBe('cobble');
+  });
+});
+
+describe('syncModpack outside mods/', () => {
+  const config = (version: number, content: string): Manifest => ({
+    ...manifest,
+    version,
+    files: [
+      {
+        path: 'config/a.json',
+        sha256: sha256(content),
+        size: content.length,
+        url: `https://s/${content}`,
+      },
+    ],
+  });
+  const fetchFn = serve({ 'https://s/v1': 'v1', 'https://s/v2': 'v2' });
+
+  it("keeps a player's edits until the pack ships a new version of the file", async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'game-'));
+    const file = join(dir, 'config', 'a.json');
+    await syncModpack(config(1, 'v1'), dir, { fetchFn });
+    await writeFile(file, 'my settings');
+
+    await syncModpack(config(2, 'v1'), dir, { fetchFn });
+    expect(await readFile(file, 'utf8')).toBe('my settings');
+
+    await syncModpack(config(3, 'v2'), dir, { fetchFn });
+    expect(await readFile(file, 'utf8')).toBe('v2');
+  });
+
+  it('downloads the file again if the player deleted it', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'game-'));
+    const file = join(dir, 'config', 'a.json');
+    await syncModpack(config(1, 'v1'), dir, { fetchFn });
+    await rm(file);
+    await syncModpack(config(1, 'v1'), dir, { fetchFn });
+    expect(await readFile(file, 'utf8')).toBe('v1');
+  });
+
+  it('deletes files the pack dropped, but not the files players added', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'game-'));
+    await syncModpack(config(1, 'v1'), dir, { fetchFn });
+    await writeFile(join(dir, 'config', 'mine.json'), 'keep');
+    const removed = await syncModpack({ ...manifest, version: 2, files: [] }, dir, { fetchFn });
+    expect(removed).toEqual(['config/a.json']);
+    expect(existsSync(join(dir, 'config', 'mine.json'))).toBe(true);
   });
 });
 

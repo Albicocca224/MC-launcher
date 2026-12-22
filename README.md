@@ -193,6 +193,8 @@ Minecraft and Fabric loader versions are **not** in this file: set them in the a
    with the same name replaces it. Config files go into `config` (e.g. `config/cobblemon`).
 2. The modpack version goes up by one. Players get the change the next time they press
    **Play**; any mod not in the list is deleted from their `mods` folder.
+   Outside `mods`, a file the player changed (e.g. a mod's settings) is kept until you upload a
+   new version of that file.
 3. **Also update the server's `mods` folder** if the mod runs on the server, then restart it.
    Players still on the old version are kicked with "Your modpack is out of date" until they
    press Play again.
@@ -209,7 +211,7 @@ To remove a mod, click **Remove** next to it (and remove it from the server too)
    git push origin v1.0.0
    ```
 3. The **Release** workflow builds and publishes:
-   - `Cobblemon Launcher-Setup-1.0.0.exe` + `latest.yml` to GitHub Releases (installed
+   - `Cobblemon-Launcher-Setup-1.0.0.exe` + `latest.yml` to GitHub Releases (installed
      launchers update themselves from here),
    - `launcher-guard-1.0.0.jar` to the same release,
    - `ghcr.io/<owner>/mc-launcher-backend:1.0.0` and `:latest`.

@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { downloadAll, fetchJson, type DownloadTask } from './download';
 import { libraryKey, mavenPath } from './maven';
 import { rulesAllow } from './rules';
@@ -27,36 +27,60 @@ export function gameDirs(root: string): GameDirs {
   };
 }
 
+/** Reads a JSON file saved by an earlier launch, or null if it is missing or damaged. */
+async function readCachedJson<T>(file: string): Promise<T | null> {
+  try {
+    return JSON.parse(await readFile(file, 'utf8')) as T;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Downloads (or reuses) the vanilla version JSON for e.g. "1.21.1".
- * It is cached on disk and checked against the SHA-1 Mojang publishes.
+ * It is cached on disk and checked against the SHA-1 Mojang publishes. If Mojang's version
+ * list is down, the copy from an earlier launch is used so players can still play.
  */
 export async function loadVersionJson(
   dirs: GameDirs,
   mcVersion: string,
   fetchFn: typeof fetch = fetch,
 ): Promise<VersionJson> {
-  const manifest = await fetchJson<{ versions: { id: string; url: string; sha1: string }[] }>(
-    VERSION_MANIFEST_URL,
-    fetchFn,
-  );
+  const dest = join(dirs.versions, mcVersion, `${mcVersion}.json`);
+  let manifest: { versions: { id: string; url: string; sha1: string }[] };
+  try {
+    manifest = await fetchJson(VERSION_MANIFEST_URL, fetchFn);
+  } catch (err) {
+    const cached = await readCachedJson<VersionJson>(dest);
+    if (cached) return cached;
+    throw err;
+  }
   const entry = manifest.versions.find((v) => v.id === mcVersion);
   if (!entry) throw new Error(`Minecraft ${mcVersion} not found in Mojang's version list.`);
-  const dest = join(dirs.versions, mcVersion, `${mcVersion}.json`);
   await downloadAll([{ url: entry.url, dest, sha1: entry.sha1 }], { fetchFn });
   return JSON.parse(await readFile(dest, 'utf8')) as VersionJson;
 }
 
-/** Downloads Fabric's profile for a Minecraft + loader version. */
-export function loadFabricProfile(
+/**
+ * Downloads Fabric's profile for a Minecraft + loader version. A published profile never
+ * changes, so it is saved and reused: later launches work even when Fabric's site is down.
+ */
+export async function loadFabricProfile(
+  dirs: GameDirs,
   mcVersion: string,
   loaderVersion: string,
   fetchFn: typeof fetch = fetch,
 ): Promise<FabricProfile> {
-  return fetchJson<FabricProfile>(
+  const file = join(dirs.versions, mcVersion, `fabric-${loaderVersion}.json`);
+  const cached = await readCachedJson<FabricProfile>(file);
+  if (cached) return cached;
+  const profile = await fetchJson<FabricProfile>(
     `${FABRIC_META_URL}/versions/loader/${mcVersion}/${loaderVersion}/profile/json`,
     fetchFn,
   );
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, JSON.stringify(profile, null, 2));
+  return profile;
 }
 
 /**

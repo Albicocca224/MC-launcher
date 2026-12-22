@@ -1,7 +1,10 @@
+import { once } from 'node:events';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fabric, vanilla, windows } from './fixtures';
-import { buildLaunchArgs, type LaunchOptions } from './launch';
+import { buildLaunchArgs, startGame, type LaunchOptions } from './launch';
 import { gameDirs, mergeFabric } from './minecraft';
 
 const options = (over: Partial<LaunchOptions> = {}): LaunchOptions => ({
@@ -22,6 +25,24 @@ const options = (over: Partial<LaunchOptions> = {}): LaunchOptions => ({
   launcherName: 'mc-launcher',
   launcherVersion: '1.0.0',
   ...over,
+});
+
+describe('startGame', () => {
+  it('writes the game output to launcher-logs/game.log', async () => {
+    const gameDir = await mkdtemp(join(tmpdir(), 'game-'));
+    const game = { ...options().game, javaPath: process.execPath }; // node rejects Java's flags
+    const child = await startGame(options({ gameDir, game }));
+    await once(child, 'exit');
+    expect(await readFile(join(gameDir, 'launcher-logs', 'game.log'), 'utf8')).toMatch(
+      /bad option/,
+    );
+  });
+
+  it('fails cleanly when Java is missing', async () => {
+    const gameDir = await mkdtemp(join(tmpdir(), 'game-'));
+    const game = { ...options().game, javaPath: join(gameDir, 'no-java') };
+    await expect(startGame(options({ gameDir, game }))).rejects.toThrow(/ENOENT/);
+  });
 });
 
 describe('buildLaunchArgs', () => {

@@ -1,4 +1,5 @@
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { isSafeModpackPath, STRICT_FOLDERS, type Manifest } from '@mc/shared';
 import { downloadAll, fetchJson, type DownloadProgress } from './download';
@@ -26,10 +27,29 @@ async function listFiles(dir: string, base: string): Promise<string[]> {
   return out;
 }
 
+const STATE_FILE = 'modpack-files.json';
+
+/** What the previous sync installed: file path -> SHA-256. Empty on a first run. */
+async function loadInstalled(gameDir: string): Promise<Map<string, string>> {
+  try {
+    const data = JSON.parse(await readFile(join(gameDir, STATE_FILE), 'utf8')) as unknown;
+    return new Map(
+      Object.entries(data as Record<string, string>).filter(([path]) => isSafeModpackPath(path)),
+    );
+  } catch {
+    return new Map();
+  }
+}
+
+const isStrict = (path: string) =>
+  (STRICT_FOLDERS as readonly string[]).includes(path.split('/')[0]!);
+
 /**
  * Makes the game folder match the manifest:
- *  1. download missing or changed files (checked by SHA-256),
- *  2. delete anything in mods/ that is not in the manifest, so players can't add their own mods.
+ *  1. download missing or changed files (checked by SHA-256). Outside mods/, a file the player
+ *     edited (e.g. a mod's settings) is kept until the modpack ships a new version of it,
+ *  2. delete anything in mods/ that is not in the manifest, so players can't add their own mods,
+ *  3. delete other files that an older modpack version installed and the new one dropped.
  * Returns the paths that were deleted.
  */
 export async function syncModpack(
@@ -37,30 +57,38 @@ export async function syncModpack(
   gameDir: string,
   options: { onProgress?: (p: DownloadProgress) => void; fetchFn?: typeof fetch } = {},
 ): Promise<string[]> {
+  const fullPath = (path: string) => join(gameDir, ...path.split('/'));
+  const installed = await loadInstalled(gameDir);
+  const keepAsIs = (path: string, sha256: string) =>
+    !isStrict(path) && installed.get(path) === sha256 && existsSync(fullPath(path));
+
   await downloadAll(
-    manifest.files.map((f) => ({
-      url: f.url,
-      dest: join(gameDir, ...f.path.split('/')),
-      sha256: f.sha256,
-      size: f.size,
-    })),
+    manifest.files
+      .filter((f) => !keepAsIs(f.path, f.sha256))
+      .map((f) => ({ url: f.url, dest: fullPath(f.path), sha256: f.sha256, size: f.size })),
     options,
   );
 
-  const wanted = new Set(manifest.files.map((f) => f.path));
-  const removed: string[] = [];
+  // Windows ignores upper/lower case in file names, so compare without it.
+  const wanted = new Set(manifest.files.map((f) => f.path.toLowerCase()));
+  const candidates = new Set(installed.keys());
   for (const folder of STRICT_FOLDERS) {
-    for (const path of await listFiles(join(gameDir, folder), gameDir)) {
-      if (!wanted.has(path)) {
-        await rm(join(gameDir, ...path.split('/')), { force: true });
-        removed.push(path);
-      }
-    }
+    for (const path of await listFiles(join(gameDir, folder), gameDir)) candidates.add(path);
+  }
+  const removed: string[] = [];
+  for (const path of candidates) {
+    if (wanted.has(path.toLowerCase()) || !existsSync(fullPath(path))) continue;
+    await rm(fullPath(path), { force: true });
+    removed.push(path);
   }
 
   // Remember which modpack version is installed (useful when debugging player issues).
   // On a first run with an empty modpack, nothing has created the folder yet.
   await mkdir(gameDir, { recursive: true });
   await writeFile(join(gameDir, 'modpack-version.txt'), String(manifest.version));
+  await writeFile(
+    join(gameDir, STATE_FILE),
+    JSON.stringify(Object.fromEntries(manifest.files.map((f) => [f.path, f.sha256])), null, 2),
+  );
   return removed;
 }

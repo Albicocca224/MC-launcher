@@ -55,8 +55,8 @@ handle('auth:session', async () => {
   const saved = session ?? (await sessions.load());
   if (!saved) return null;
   try {
-    session = await auth.refresh(saved);
-    await sessions.save(session);
+    await auth.validate(saved);
+    session = saved;
   } catch (err) {
     if (err instanceof AuthError && err.rejected) {
       await sessions.clear(); // token expired or player banned: log in again
@@ -211,6 +211,12 @@ function createWindow(): void {
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) void shell.openExternal(url);
     return { action: 'deny' };
+  });
+
+  // The window only ever shows our own UI; never let it navigate to another page.
+  mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+  mainWindow.on('closed', () => {
+    mainWindow = null;
   });
 
   // In dev, electron-vite serves the UI with hot reload; in production we load the built file.

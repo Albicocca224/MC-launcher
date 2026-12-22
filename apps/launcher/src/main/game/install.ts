@@ -65,7 +65,7 @@ export async function installGame(opts: InstallOptions): Promise<InstalledGame> 
   progress('Checking Minecraft', 0);
   const dirs = gameDirs(dataDir);
   const vanilla = await loadVersionJson(dirs, mcVersion, fetchFn);
-  const fabric = await loadFabricProfile(mcVersion, loaderVersion, fetchFn);
+  const fabric = await loadFabricProfile(dirs, mcVersion, loaderVersion, fetchFn);
   const version = mergeFabric(vanilla, fabric);
 
   const libs = libraryTasks(version.libraries, platform, dirs.libraries);
