@@ -1,0 +1,12 @@
+# Extra settings for running production on your own PC (see docs/home-server.md).
+# Used by scripts/setup-home-server.ps1 together with docker-compose.yml.
+# Tailscale Funnel provides the public HTTPS address, so Caddy is not started, and the Minecraft
+# server runs directly on Windows, not in Docker.
+services:
+  backend:
+    ports:
+      # Only this PC can open the port. 3100, because `pnpm dev:backend` uses 3000.
+      - '127.0.0.1:3100:3000'
+
+  caddy:
+    profiles: [vps]

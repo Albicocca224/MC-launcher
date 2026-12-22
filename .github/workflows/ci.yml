@@ -65,6 +65,16 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: PowerShell scripts have no syntax errors (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $failed = $false
+          Get-ChildItem scripts\*.ps1 | ForEach-Object {
+            $errors = $null
+            [void][Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors)
+            if ($errors) { $errors; $failed = $true }
+          }
+          if ($failed) { exit 1 }
       - run: pnpm build:shared
       - run: pnpm --filter @mc/launcher test
       - run: pnpm --filter @mc/launcher build

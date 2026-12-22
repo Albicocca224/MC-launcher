@@ -5,4 +5,11 @@
 .git
 **/.env
 mods/guard/build
+
+# Big local folders the image does not need
+build
+local-server
+home-server
+infra/backups
+infra/minecraft
 mods/guard/.gradle
