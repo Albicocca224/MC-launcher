@@ -1,14 +1,16 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import type { LocalizedText } from '../i18n';
 import type { GameStatus, LauncherApi, UpdateStatus } from './api';
 
 /**
  * Calls a main-process handler. Handlers return { ok, value } or { ok: false, error }
- * so the UI gets the plain error message instead of Electron's long wrapped one.
+ * so the UI gets a text it can translate instead of Electron's long wrapped message.
+ * We throw the plain object because custom fields on an Error are lost on the way to the UI.
  */
 async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
   const result = (await ipcRenderer.invoke(channel, ...args)) as
-    { ok: true; value: T } | { ok: false; error: string };
-  if (!result.ok) throw new Error(result.error);
+    { ok: true; value: T } | { ok: false; error: LocalizedText };
+  if (!result.ok) throw result.error;
   return result.value;
 }
 
@@ -27,6 +29,7 @@ const api: LauncherApi = {
   },
   getSettings: () => invoke('settings:get'),
   setRam: (ramMb) => invoke('settings:setRam', ramMb),
+  setLanguage: (language) => invoke('settings:setLanguage', language),
   openGameFolder: () => invoke('shell:gameFolder'),
   openDiscord: () => invoke('shell:discord'),
   onUpdate: (callback) => {

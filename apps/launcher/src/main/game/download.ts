@@ -4,6 +4,7 @@ import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { UserError } from '../errors';
 
 export interface DownloadTask {
   url: string;
@@ -44,7 +45,9 @@ async function downloadOne(task: DownloadTask, fetchFn: typeof fetch): Promise<v
   await mkdir(dirname(task.dest), { recursive: true });
   const tmp = `${task.dest}.part`;
   const res = await fetchFn(task.url);
-  if (!res.ok || !res.body) throw new Error(`Download failed (${res.status}): ${task.url}`);
+  if (!res.ok || !res.body) {
+    throw new UserError('error.download', { status: res.status, url: task.url });
+  }
 
   const algorithm = task.sha256 ? 'sha256' : 'sha1';
   const expected = (task.sha256 ?? task.sha1)?.toLowerCase();
@@ -64,7 +67,8 @@ async function downloadOne(task: DownloadTask, fetchFn: typeof fetch): Promise<v
     );
     const actual = hash.digest('hex');
     if (expected && actual !== expected) {
-      throw new Error(`Checksum mismatch for ${task.url} (expected ${expected}, got ${actual})`);
+      console.error(`Checksum mismatch for ${task.url} (expected ${expected}, got ${actual})`);
+      throw new UserError('error.checksum', { url: task.url });
     }
     await rename(tmp, task.dest);
   } catch (err) {
@@ -116,6 +120,6 @@ export async function downloadAll(
 /** Fetches and parses JSON, with a clear error message on failure. */
 export async function fetchJson<T>(url: string, fetchFn: typeof fetch = fetch): Promise<T> {
   const res = await fetchFn(url);
-  if (!res.ok) throw new Error(`Request failed (${res.status}): ${url}`);
+  if (!res.ok) throw new UserError('error.download', { status: res.status, url });
   return (await res.json()) as T;
 }

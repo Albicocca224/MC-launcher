@@ -194,8 +194,19 @@ discordUrl: 'https://discord.gg/...',    // Discord button
 ```
 
 The installer name and app id are in `apps/launcher/electron-builder.yml` (`productName`,
-`appId`). Colors are CSS variables at the top of `apps/launcher/src/renderer/src/styles.css`.
-To add an icon, put a 256×256 `icon.ico` in `apps/launcher/build/`.
+`appId`). The app icon is `icon.ico` (Windows) and `icon.png` (macOS/Linux) in
+`apps/launcher/build/`.
+
+**Design:** colors and fonts are CSS variables at the top of
+`apps/launcher/src/renderer/src/styles.css`. The pixel-art meadow is drawn in code in
+`apps/launcher/src/renderer/src/scene/`, and its colors follow the player's local time (day,
+evening, night).
+
+**Languages:** the launcher is in Russian and English. It starts in the system language, and
+players can switch with the RU/EN buttons. All texts are in `apps/launcher/src/i18n/`. To add a
+language, copy `en.ts`, translate it, and add it to `languages` in `index.ts`. If you change an
+error message in the backend, update `SERVER_ERRORS` in `apps/launcher/src/main/errors.ts` too,
+or players will see it untranslated.
 
 Minecraft and Fabric loader versions are **not** in this file: set them in the admin panel
 (**Modpack** tab), so they change without a new launcher release.

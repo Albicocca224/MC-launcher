@@ -64,7 +64,7 @@ describe('downloadAll', () => {
       downloadAll([{ url: 'https://x/a', dest: join(dir, 'a.txt'), sha1: sha1('hello') }], {
         fetchFn: fn,
       }),
-    ).rejects.toThrow(/Checksum mismatch/);
+    ).rejects.toMatchObject({ text: { key: 'error.checksum' } });
     expect(calls).toHaveLength(3); // retried
   });
 });

@@ -6,6 +6,8 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
+import type { LocalizedText } from '../i18n';
+import { serverErrorText, UserError } from './errors';
 
 /** Give up on a silent server instead of leaving the player on a loading screen. */
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -18,14 +20,14 @@ export interface StoredSession {
   username: string;
 }
 
-/** An error the UI can show to the player as-is. */
-export class AuthError extends Error {
+/** A login problem the UI can show to the player. */
+export class AuthError extends UserError {
   constructor(
-    message: string,
+    text: LocalizedText,
     /** True when the server rejected the token/credentials (as opposed to a network error). */
     public readonly rejected: boolean,
   ) {
-    super(message);
+    super(text.key, text.params);
   }
 }
 
@@ -55,19 +57,19 @@ export class AuthClient {
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch {
-      throw new AuthError('Cannot reach the server. Check your internet connection.', false);
+      throw new AuthError({ key: 'error.offline' }, false);
     }
     if (res.status === 204) return undefined;
     const data = (await res.json().catch(() => ({}))) as { errorMessage?: string };
     if (!res.ok) {
       const rejected = res.status >= 400 && res.status < 500 && res.status !== 429;
-      throw new AuthError(data.errorMessage ?? `Server error (${res.status}).`, rejected);
+      throw new AuthError(serverErrorText(res.status, data.errorMessage), rejected);
     }
     return data as T;
   }
 
   private toSession(res: LoginResponse | undefined): StoredSession {
-    if (!res?.selectedProfile) throw new AuthError('The server sent an invalid response.', false);
+    if (!res?.selectedProfile) throw new AuthError({ key: 'error.invalidResponse' }, false);
     return {
       accessToken: res.accessToken,
       clientToken: res.clientToken,

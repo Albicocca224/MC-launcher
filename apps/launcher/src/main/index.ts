@@ -2,14 +2,16 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain, safeStorage, shell } from 'electron';
 import { launcherConfig } from '../../launcher.config';
+import { detectLanguage, type Language } from '../i18n';
 import type { GameStatus, Profile } from '../preload/api';
 import { AuthClient, AuthError, SessionStore, type StoredSession } from './auth';
+import { toLocalizedText, UserError } from './errors';
 import { installGame } from './game/install';
 import { startGame } from './game/launch';
 import { fetchManifest, syncModpack } from './game/modpack';
 import { currentPlatform } from './game/types';
 import { installUpdateNow, startAutoUpdate } from './updater';
-import { clampRam, loadSettings, maxRamMb, MIN_RAM_MB, saveSettings } from './settings';
+import { loadSettings, maxRamMb, MIN_RAM_MB, updateSettings } from './settings';
 
 // ---- Paths (on Windows: %APPDATA%\<app name>\...) ----
 const dataDir = app.getPath('userData');
@@ -44,7 +46,7 @@ function handle(channel: string, fn: (...args: never[]) => unknown) {
       return { ok: true, value: await (fn as (...a: unknown[]) => unknown)(...args) };
     } catch (err) {
       console.error(`[${channel}]`, err);
-      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      return { ok: false, error: toLocalizedText(err) };
     }
   });
 }
@@ -89,21 +91,30 @@ handle('auth:logout', async () => {
 
 // ---- Settings ----
 
-handle('settings:get', async () => ({
-  ...(await loadSettings(settingsFile)),
-  minRamMb: MIN_RAM_MB,
-  maxRamMb: maxRamMb(),
-}));
+handle('settings:get', async () => {
+  const { ramMb, language } = await loadSettings(settingsFile);
+  return {
+    ramMb,
+    minRamMb: MIN_RAM_MB,
+    maxRamMb: maxRamMb(),
+    language: language ?? detectLanguage(app.getPreferredSystemLanguages()),
+    version: app.getVersion(),
+  };
+});
 
 handle('settings:setRam', async (ramMb: number) => {
-  return (await saveSettings(settingsFile, { ramMb: clampRam(ramMb) })).ramMb;
+  return (await updateSettings(settingsFile, { ramMb })).ramMb;
+});
+
+handle('settings:setLanguage', async (language: Language) => {
+  await updateSettings(settingsFile, { language });
 });
 
 // ---- Game ----
 
 handle('game:play', async () => {
-  if (gameRunning) throw new Error('The game is already running.');
-  if (!session) throw new Error('Please log in first.');
+  if (gameRunning) throw new UserError('error.alreadyRunning');
+  if (!session) throw new UserError('error.notLoggedIn');
   gameRunning = true;
   try {
     // A fresh token every launch, so a stolen old one is useless.
@@ -112,7 +123,11 @@ handle('game:play', async () => {
 
     const settings = await loadSettings(settingsFile);
     const platform = currentPlatform();
-    sendStatus({ state: 'installing', message: 'Checking for updates', fraction: 0 });
+    sendStatus({
+      state: 'installing',
+      message: { key: 'progress.checkingUpdates' },
+      fraction: 0,
+    });
     const manifest = await fetchManifest(backendUrl);
     const game = await installGame({
       dataDir,
@@ -126,7 +141,10 @@ handle('game:play', async () => {
       onProgress: (p) =>
         sendStatus({
           state: 'installing',
-          message: `Updating modpack (${p.doneFiles}/${p.totalFiles})`,
+          message: {
+            key: 'progress.updatingModpack',
+            params: { done: p.doneFiles, total: p.totalFiles },
+          },
           fraction: p.totalFiles ? p.doneFiles / p.totalFiles : 1,
         }),
     });
@@ -135,7 +153,7 @@ handle('game:play', async () => {
     // Let the server know we launched with this modpack version (checked by the guard mod).
     await auth.recordLaunch(session, manifest.version);
 
-    sendStatus({ state: 'installing', message: 'Starting Minecraft', fraction: 1 });
+    sendStatus({ state: 'installing', message: { key: 'progress.starting' }, fraction: 1 });
     const child = await startGame({
       game,
       gameDir,
@@ -158,18 +176,18 @@ handle('game:play', async () => {
           ? { state: 'idle' }
           : {
               state: 'error',
-              message: `Minecraft closed with an error (code ${code}). Logs are in the game folder, under launcher-logs.`,
+              message: { key: 'error.gameCrashed', params: { code } },
             },
       );
     });
   } catch (err) {
     gameRunning = false;
-    let message = err instanceof Error ? err.message : String(err);
+    let message = toLocalizedText(err);
     if (err instanceof AuthError && err.rejected) {
       // Expired, password reset or banned. Logging in again shows the exact reason.
       session = null;
       await sessions.clear();
-      message = 'Your login is no longer valid. Click Log out, then log in again.';
+      message = { key: 'error.sessionExpired' };
     }
     sendStatus({ state: 'error', message });
     throw err;
@@ -184,7 +202,7 @@ handle('shell:gameFolder', async () => {
 handle('shell:discord', () => shell.openExternal(launcherConfig.discordUrl));
 
 handle('update:install', () => {
-  if (gameRunning) throw new Error('Close the game before updating the launcher.');
+  if (gameRunning) throw new UserError('error.closeGameFirst');
   installUpdateNow();
 });
 
@@ -194,8 +212,12 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 960,
     height: 600,
+    useContentSize: true,
     resizable: false,
-    backgroundColor: '#111318',
+    backgroundColor: '#1d2140',
+    // The UI draws its own title bar (see TitleBar.tsx); Windows adds the buttons on top of it.
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#1d2140', symbolColor: '#fdf8e7', height: 29 },
     autoHideMenuBar: true,
     title: launcherConfig.serverName,
     webPreferences: {

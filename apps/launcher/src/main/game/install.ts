@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { LocalizedText, MessageKey, MessageParams } from '../../i18n';
 import { ensureAuthlibInjector } from './authlib';
 import { downloadAll } from './download';
 import { ensureJava } from './java';
@@ -16,8 +17,8 @@ import {
 import type { AssetIndex, Platform, VersionJson } from './types';
 
 export interface InstallProgress {
-  /** Short text for the progress bar, e.g. "Downloading assets (120/3400)". */
-  message: string;
+  /** Text for the progress bar, e.g. "Downloading game assets (120/3400)". */
+  message: LocalizedText;
   /** 0..1 for this phase. */
   fraction: number;
 }
@@ -48,21 +49,22 @@ export interface InstallOptions {
  */
 export async function installGame(opts: InstallOptions): Promise<InstalledGame> {
   const { dataDir, mcVersion, loaderVersion, platform, fetchFn } = opts;
-  const progress = (message: string, fraction: number) => opts.onProgress?.({ message, fraction });
-  const counter = (label: string) => (p: { doneFiles: number; totalFiles: number }) =>
-    progress(
-      `${label} (${p.doneFiles}/${p.totalFiles})`,
-      p.totalFiles ? p.doneFiles / p.totalFiles : 1,
-    );
+  const progress = (key: MessageKey, fraction: number, params?: MessageParams) =>
+    opts.onProgress?.({ message: { key, params }, fraction });
+  const counter = (key: MessageKey) => (p: { doneFiles: number; totalFiles: number }) =>
+    progress(key, p.totalFiles ? p.doneFiles / p.totalFiles : 1, {
+      done: p.doneFiles,
+      total: p.totalFiles,
+    });
 
-  progress('Checking Java', 0);
+  progress('progress.checkingJava', 0);
   const javaPath = await ensureJava(
     join(dataDir, 'runtime'),
-    (f) => progress('Downloading Java', f),
+    (f) => progress('progress.downloadingJava', f),
     fetchFn,
   );
 
-  progress('Checking Minecraft', 0);
+  progress('progress.checkingMinecraft', 0);
   const dirs = gameDirs(dataDir);
   const vanilla = await loadVersionJson(dirs, mcVersion, fetchFn);
   const fabric = await loadFabricProfile(dirs, mcVersion, loaderVersion, fetchFn);
@@ -71,7 +73,7 @@ export async function installGame(opts: InstallOptions): Promise<InstalledGame> 
   const libs = libraryTasks(version.libraries, platform, dirs.libraries);
   await downloadAll([...versionFileTasks(vanilla, dirs, mcVersion), ...libs], {
     fetchFn,
-    onProgress: counter('Downloading Minecraft'),
+    onProgress: counter('progress.downloadingMinecraft'),
   });
 
   const index = JSON.parse(
@@ -80,10 +82,10 @@ export async function installGame(opts: InstallOptions): Promise<InstalledGame> 
   await downloadAll(assetTasks(index, dirs.assets), {
     fetchFn,
     concurrency: 16,
-    onProgress: counter('Downloading assets'),
+    onProgress: counter('progress.downloadingAssets'),
   });
 
-  progress('Checking login helper', 1);
+  progress('progress.checkingLogin', 1);
   const authlibPath = await ensureAuthlibInjector(dataDir, fetchFn);
 
   return {

@@ -100,6 +100,12 @@ importers:
 
   apps/launcher:
     devDependencies:
+      '@fontsource/golos-text':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/handjet':
+        specifier: ^5.3.2
+        version: 5.3.2
       '@mc/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -524,6 +530,12 @@ packages:
 
   '@fastify/static@11.0.0':
     resolution: {integrity: sha512-QCa8K1wesN35bBXnI0zmXJWjUoisrTtiaXJpbGBUjWH6vATzQ9B0Z4GVjmoF08N7CtLHAOvUWzpUqxrFIJBuMQ==}
+
+  '@fontsource/golos-text@5.3.1':
+    resolution: {integrity: sha512-/t2EtyLC18NR4LiE2r1vbUbcnJyVVovmIkiNZsc1e8xon1BR76xmHLzGiiclP8EP31Vfw2kfyEUpdtuFPvn7Vg==}
+
+  '@fontsource/handjet@5.3.2':
+    resolution: {integrity: sha512-PSYkkBpwPnQEt6Dw/RoWDLKbaCyV+oJmdbjfxwPn7tHVSDwuzE9TzNQ8U6NYxhP/FuKiEyqYJ4cQrcmK3Ib99Q==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -3638,6 +3650,10 @@ snapshots:
       fastify-plugin: 6.0.1
       fastq: 1.20.5
       glob: 14.0.9
+
+  '@fontsource/golos-text@5.3.1': {}
+
+  '@fontsource/handjet@5.3.2': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
