@@ -28,11 +28,12 @@ A private launcher system for our Cobblemon server (Minecraft 1.21.1 + Fabric):
 4. [VPS setup](#vps-setup)
 5. [Minecraft server setup](#minecraft-server-setup)
 6. [Configure and brand the launcher](#configure-and-brand-the-launcher)
-7. [Adding or updating a mod](#adding-or-updating-a-mod)
-8. [Releasing a new version](#releasing-a-new-version)
-9. [GitHub settings](#github-settings)
-10. [Security notes](#security-notes)
-11. [Troubleshooting](#troubleshooting)
+7. [The Silvermons modpack](#the-silvermons-modpack)
+8. [Adding or updating a mod](#adding-or-updating-a-mod)
+9. [Releasing a new version](#releasing-a-new-version)
+10. [GitHub settings](#github-settings)
+11. [Security notes](#security-notes)
+12. [Troubleshooting](#troubleshooting)
 
 ## Repository layout
 
@@ -197,6 +198,32 @@ or players will see it untranslated.
 
 Minecraft and Fabric loader versions are **not** in this file: set them in the admin panel
 (**Modpack** tab), so they change without a new launcher release.
+
+## The Silvermons modpack
+
+The modpack is built from a CurseForge instance (Silvermons, Cobblemon 1.8.4). Mod files are not
+in this repo, because it is public and some of the mods do not allow redistribution. The repo only
+has the recipe: `modpack/silvermons.json` says which mods also go on the server and which settings
+players start with, and `modpack/options.txt` has the default key bindings.
+
+```bash
+node scripts/prepare-modpack.mjs "C:\Users\you\curseforge\minecraft\Instances\Silvermons (Cobblemon)"
+```
+
+The script only reads the instance and writes two folders:
+
+- `build/modpack/client`: what players download. Upload it in the admin panel (**Modpack** tab),
+  keeping the folder structure.
+- `build/modpack/server`: copy `mods/` and `config/` to the Minecraft server and add the guard mod.
+  For the local server, `scripts/setup-local-server.ps1` does this for you.
+
+**Default settings:** files under `defaults/` (`defaults/options.txt`, `defaults/config/...`) are
+copied to a player's game folder only if the file is not there yet, so players keep their own
+graphics settings and key bindings. Files directly in `config/` are replaced whenever the pack ships
+a new version of them.
+
+**Java:** Cobblemon starts only on Java 21, not on newer versions. The launcher installs the right
+one for players; on the server, check `java -version`.
 
 ## Adding or updating a mod
 

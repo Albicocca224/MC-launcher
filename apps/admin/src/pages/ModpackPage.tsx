@@ -83,6 +83,7 @@ export function ModpackPage() {
           <datalist id="folders">
             <option value="mods" />
             <option value="config" />
+            <option value="defaults/config" />
             <option value="resourcepacks" />
             <option value="shaderpacks" />
           </datalist>
