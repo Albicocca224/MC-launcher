@@ -2,6 +2,9 @@
 # (copy .env.production.example to .env and fill it in). Start/update with:
 #   docker compose pull && docker compose up -d
 
+# A fixed name keeps this apart from the dev database, whose compose file is in the same folder.
+name: mc-launcher-prod
+
 # Keep container logs small so they never fill the disk.
 x-logging: &logging
   driver: json-file

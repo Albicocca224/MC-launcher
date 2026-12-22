@@ -99,6 +99,9 @@ cd mods/guard && ./gradlew build               # guard mod + its tests
 
 ## VPS setup
 
+> **Hosting on your own PC instead?** Follow [docs/home-server.md](docs/home-server.md) and skip
+> this section, the next one and the **Deploy** workflow.
+
 One small Linux VPS (2 vCPU / 4 GB) is enough for the backend + database. If the Minecraft
 server runs on the same machine, add 6-8 GB RAM. These steps assume Ubuntu 24.04.
 

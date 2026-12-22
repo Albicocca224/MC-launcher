@@ -17,6 +17,7 @@ export default tseslint.config(
       'mods/**',
       'build/**',
       'local-server/**',
+      'home-server/**',
     ],
   },
   js.configs.recommended,

@@ -20,7 +20,10 @@
 param(
   [string]$BackendUrl = 'http://localhost:3000',
   [string]$ServerDir = (Join-Path $PSScriptRoot '..\local-server'),
-  [string]$Memory = '4G'
+  [string]$Memory = '4G',
+  # The .env file with GUARD_API_KEY, and the text in the in-game server list.
+  [string]$EnvFile = (Join-Path $PSScriptRoot '..\.env'),
+  [string]$Motd = 'Local test server'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -129,14 +132,13 @@ if (-not (Test-Path "$ServerDir\server.properties")) {
     'enforce-secure-profile=false'
     'server-port=25565'
     'max-players=20'
-    'motd=Local test server'
+    "motd=$Motd"
   ) | Set-Content "$ServerDir\server.properties"
 }
 
-$envFile = Read-DotEnv (Join-Path $PSScriptRoot '..\.env')
-$guardKey = $envFile['GUARD_API_KEY']
+$guardKey = (Read-DotEnv $EnvFile)['GUARD_API_KEY']
 if (-not $guardKey) {
-  Write-Warning 'GUARD_API_KEY is empty in .env, so the guard mod will stay off. Set it and run this script again.'
+  Write-Warning "GUARD_API_KEY is empty in $EnvFile, so the guard mod will stay off. Set it and run this script again."
 }
 @{ backendUrl = $BackendUrl; apiKey = "$guardKey"; enabled = $true; timeoutSeconds = 5 } |
   ConvertTo-Json | Set-Content "$ServerDir\config\launcher-guard.json"
@@ -150,4 +152,4 @@ pause
 "@ | Set-Content "$ServerDir\start.bat" -Encoding ASCII
 
 Write-Host ''
-Write-Host "Done. Start the server with:  local-server\start.bat"
+Write-Host "Done. Start the server with:  $ServerDir\start.bat"

@@ -29,3 +29,6 @@ infra/minecraft/
 
 # Local test Minecraft server (scripts/setup-local-server.ps1)
 local-server/
+
+# Production Minecraft server on your own PC (scripts/setup-home-server.ps1)
+home-server/
