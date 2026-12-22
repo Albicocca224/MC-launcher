@@ -38,7 +38,9 @@ jobs:
             { echo "::error::Tag a commit that is merged into main."; exit 1; }
       - name: Launcher has real server addresses
         run: |
-          if grep -nE "^[^/*]*(example\.com|your-invite)" apps/launcher/launcher.config.ts; then
+          # Comment lines may mention example addresses; the values may not.
+          if grep -vE '^ *(//|\*|/\*)' apps/launcher/launcher.config.ts |
+            grep -E 'example\.com|your-invite'; then
             echo "::error::Fill in apps/launcher/launcher.config.ts before releasing."
             exit 1
           fi
