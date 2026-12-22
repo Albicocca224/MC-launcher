@@ -15,7 +15,7 @@ launcher). Use PowerShell or Windows Terminal, and run every command from the re
 | [Node.js 22 LTS](https://nodejs.org)   | backend, admin panel, launcher | `node -v`       |
 | pnpm (run `corepack enable`)           | installs the packages          | `pnpm -v`       |
 | [Docker Desktop](https://docker.com)   | runs Postgres                  | `docker -v`     |
-| [Temurin JDK 21](https://adoptium.net) | runs the Minecraft server      | `java -version` |
+| [Temurin JDK 21](https://adoptium.net) | runs the Minecraft server (21) | `java -version` |
 
 Start Docker Desktop before going on. You don't need to install Java for the _game_: the
 launcher downloads its own Java the first time you press Play.
@@ -58,7 +58,8 @@ Open http://localhost:5173/admin/ and log in with `YourName` and the password fr
 - **Invites** → create an invite and copy the code. You need it in step 5.
 - **Modpack** (optional): upload mod jars here. Every jar you upload must also go in
   `local-server\mods` (step 4), because the server needs the same mods as the players.
-  To start, test with no mods at all.
+  To start, test with no mods at all. For the real modpack, see
+  [The Silvermons modpack](../README.md#the-silvermons-modpack).
 
 ## 4. Minecraft server (terminal 3)
 

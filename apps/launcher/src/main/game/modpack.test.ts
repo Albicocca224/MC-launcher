@@ -53,6 +53,22 @@ describe('syncModpack', () => {
     expect(await readFile(join(dir, 'modpack-version.txt'), 'utf8')).toBe('0');
   });
 
+  it('installs default settings once and then keeps what the player changed', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'game-'));
+    const files = [
+      { path: 'defaults/options.txt', sha256: sha256('fov:0'), size: 5, url: 'https://s/o' },
+    ];
+    const fetchFn = serve({ 'https://s/o': 'fov:0' });
+
+    await syncModpack({ ...manifest, files }, dir, { fetchFn });
+    expect(await readFile(join(dir, 'options.txt'), 'utf8')).toBe('fov:0');
+    expect(existsSync(join(dir, 'defaults'))).toBe(false);
+
+    await writeFile(join(dir, 'options.txt'), 'fov:1');
+    await syncModpack({ ...manifest, files }, dir, { fetchFn });
+    expect(await readFile(join(dir, 'options.txt'), 'utf8')).toBe('fov:1');
+  });
+
   it('replaces a modified mod', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'game-'));
     await mkdir(join(dir, 'mods'), { recursive: true });
