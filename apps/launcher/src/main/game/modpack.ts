@@ -1,7 +1,8 @@
+import { existsSync } from 'node:fs';
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
-import { isSafeModpackPath, STRICT_FOLDERS, type Manifest } from '@mc/shared';
-import { downloadAll, fetchJson, type DownloadProgress } from './download';
+import { defaultFileTarget, isSafeModpackPath, STRICT_FOLDERS, type Manifest } from '@mc/shared';
+import { downloadAll, fetchJson, type DownloadProgress, type DownloadTask } from './download';
 
 /** Downloads the modpack manifest and refuses anything that could write outside the game folder. */
 export async function fetchManifest(backendUrl: string, fetchFn?: typeof fetch): Promise<Manifest> {
@@ -29,7 +30,8 @@ async function listFiles(dir: string, base: string): Promise<string[]> {
 /**
  * Makes the game folder match the manifest:
  *  1. download missing or changed files (checked by SHA-256),
- *  2. delete anything in mods/ that is not in the manifest, so players can't add their own mods.
+ *  2. copy starting settings ("defaults/...") the player does not have yet,
+ *  3. delete anything in mods/ that is not in the manifest, so players can't add their own mods.
  * Returns the paths that were deleted.
  */
 export async function syncModpack(
@@ -37,15 +39,14 @@ export async function syncModpack(
   gameDir: string,
   options: { onProgress?: (p: DownloadProgress) => void; fetchFn?: typeof fetch } = {},
 ): Promise<string[]> {
-  await downloadAll(
-    manifest.files.map((f) => ({
-      url: f.url,
-      dest: join(gameDir, ...f.path.split('/')),
-      sha256: f.sha256,
-      size: f.size,
-    })),
-    options,
-  );
+  const tasks: DownloadTask[] = [];
+  for (const f of manifest.files) {
+    const target = defaultFileTarget(f.path);
+    const dest = join(gameDir, ...(target ?? f.path).split('/'));
+    if (target !== null && existsSync(dest)) continue; // never overwrite the player's settings
+    tasks.push({ url: f.url, dest, sha256: f.sha256, size: f.size });
+  }
+  await downloadAll(tasks, options);
 
   const wanted = new Set(manifest.files.map((f) => f.path));
   const removed: string[] = [];

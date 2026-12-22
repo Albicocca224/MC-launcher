@@ -1,0 +1,35 @@
+{
+  "name": "Silvermons (Cobblemon)",
+  "minecraftVersion": "1.21.1",
+  "fabricLoaderVersion": "0.19.5",
+  "excludeMods": [],
+  "serverMods": [
+    "fabric-api-*",
+    "Cobblemon-fabric-*",
+    "cobblemon-battle-extras-*",
+    "lithium-*",
+    "ferritecore-*",
+    "emi-*",
+    "xaerominimap-*",
+    "xaeroworldmap-*"
+  ],
+  "strictFiles": ["resourcepacks/*.zip", "shaderpacks/*.zip"],
+  "defaultFiles": [
+    "config/catchindicator-client.cfg",
+    "config/cobblemon/main.json",
+    "config/cobblemon-battle-extras.json",
+    "config/emi.css",
+    "config/entityculling.json",
+    "config/iris.properties",
+    "config/modmenu.json",
+    "config/notenoughanimations.json",
+    "config/particular.json5",
+    "config/sodium-options.json",
+    "config/sound_physics_remastered/soundphysics.properties",
+    "config/xaerohud.txt",
+    "config/xaero/minimap/profiles/default.cfg",
+    "config/xaero/minimap/profiles/info_display_config/default.cfg.txt",
+    "config/xaero/world-map/profiles/default.cfg"
+  ],
+  "serverFiles": ["config/cobblemon/main.json", "config/cobblemon-battle-extras-server.json"]
+}
