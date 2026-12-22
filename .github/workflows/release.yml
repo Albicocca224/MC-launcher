@@ -21,12 +21,40 @@ env:
   GH_TOKEN: ${{ secrets.RELEASES_TOKEN || secrets.GITHUB_TOKEN }}
 
 jobs:
+  preflight:
+    name: Check that this version can be released
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Tag looks like v1.2.3
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+            { echo "::error::Use a tag like v1.2.3, not $GITHUB_REF_NAME"; exit 1; }
+      - name: Tagged commit is on main (so it passed CI)
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main ||
+            { echo "::error::Tag a commit that is merged into main."; exit 1; }
+      - name: Launcher has real server addresses
+        run: |
+          # Comment lines may mention example addresses; the values may not.
+          if grep -vE '^ *(//|\*|/\*)' apps/launcher/launcher.config.ts |
+            grep -E 'example\.com|your-invite'; then
+            echo "::error::Fill in apps/launcher/launcher.config.ts before releasing."
+            exit 1
+          fi
+
+  # The release stays a draft until everything is uploaded, so installed launchers never see a
+  # version without its files.
   create-release:
-    name: Create GitHub release
+    name: Create draft GitHub release
+    needs: preflight
     runs-on: ubuntu-latest
     steps:
       - run: >-
-          gh release create "$GITHUB_REF_NAME" --repo "$RELEASE_REPO"
+          gh release view "$GITHUB_REF_NAME" --repo "$RELEASE_REPO" ||
+          gh release create "$GITHUB_REF_NAME" --repo "$RELEASE_REPO" --draft
           --title "$GITHUB_REF_NAME" --generate-notes
 
   launcher:
@@ -53,6 +81,10 @@ jobs:
         run: >-
           pnpm build && pnpm exec electron-builder --win --publish never
           -c.publish.owner="${RELEASE_REPO%%/*}" -c.publish.repo="${RELEASE_REPO##*/}"
+      - name: Check that auto-update can find the installer
+        working-directory: apps/launcher/release
+        run: |
+          test -f "$(sed -n 's/^path: //p' latest.yml)"
       - name: Upload to the release
         working-directory: apps/launcher/release
         run: gh release upload "$GITHUB_REF_NAME" --repo "$RELEASE_REPO" --clobber *.exe *.blockmap latest.yml
@@ -76,6 +108,7 @@ jobs:
 
   backend-image:
     name: Backend Docker image
+    needs: preflight
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -101,3 +134,10 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  publish:
+    name: Publish the release
+    needs: [launcher, guard-mod, backend-image]
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release edit "$GITHUB_REF_NAME" --repo "$RELEASE_REPO" --draft=false --latest

@@ -19,6 +19,8 @@ export interface DownloadTask {
 export interface DownloadProgress {
   doneFiles: number;
   totalFiles: number;
+  /** 0..1, by size, so one big file does not look stuck. By file count if sizes are unknown. */
+  fraction: number;
 }
 
 export async function hashFile(path: string, algorithm: 'sha1' | 'sha256'): Promise<string> {
@@ -41,7 +43,11 @@ export async function isFileValid(task: DownloadTask): Promise<boolean> {
 }
 
 /** Downloads one file to a temp name, checks the hash, then moves it into place. */
-async function downloadOne(task: DownloadTask, fetchFn: typeof fetch): Promise<void> {
+async function downloadOne(
+  task: DownloadTask,
+  fetchFn: typeof fetch,
+  onBytes: (received: number) => void,
+): Promise<void> {
   await mkdir(dirname(task.dest), { recursive: true });
   const tmp = `${task.dest}.part`;
   const res = await fetchFn(task.url);
@@ -52,9 +58,12 @@ async function downloadOne(task: DownloadTask, fetchFn: typeof fetch): Promise<v
   const algorithm = task.sha256 ? 'sha256' : 'sha1';
   const expected = (task.sha256 ?? task.sha1)?.toLowerCase();
   const hash = createHash(algorithm);
+  let received = 0;
   const hasher = new Transform({
     transform(chunk: Buffer, _enc, cb) {
       hash.update(chunk);
+      received += chunk.length;
+      onBytes(received);
       cb(null, chunk);
     },
   });
@@ -92,7 +101,20 @@ export async function downloadAll(
   const { concurrency = 8, onProgress, fetchFn = fetch } = options;
   let next = 0;
   let doneFiles = 0;
-  const report = () => onProgress?.({ doneFiles, totalFiles: tasks.length });
+  const totalBytes = tasks.reduce((sum, t) => sum + (t.size ?? NaN), 0); // NaN if any is unknown
+  const bytes = new Map<DownloadTask, number>();
+  let doneBytes = 0;
+  const setBytes = (task: DownloadTask, received: number) => {
+    doneBytes += received - (bytes.get(task) ?? 0);
+    bytes.set(task, received);
+  };
+  let lastReport = 0;
+  const report = () => {
+    lastReport = Date.now();
+    const byFiles = tasks.length ? doneFiles / tasks.length : 1;
+    const fraction = totalBytes > 0 ? Math.min(1, doneBytes / totalBytes) : byFiles;
+    onProgress?.({ doneFiles, totalFiles: tasks.length, fraction });
+  };
   report();
 
   async function worker() {
@@ -101,7 +123,10 @@ export async function downloadAll(
       if (!(await isFileValid(task))) {
         for (let attempt = 1; ; attempt++) {
           try {
-            await downloadOne(task, fetchFn);
+            await downloadOne(task, fetchFn, (received) => {
+              setBytes(task, received);
+              if (Date.now() - lastReport > 100) report(); // at most 10 updates a second
+            });
             break;
           } catch (err) {
             if (attempt >= 3) throw err;
@@ -110,6 +135,7 @@ export async function downloadAll(
         }
       }
       doneFiles++;
+      setBytes(task, task.size ?? 0);
       report();
     }
   }

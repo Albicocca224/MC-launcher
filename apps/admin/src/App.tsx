@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, type AdminUser } from './api';
+import { api, LOGGED_OUT_EVENT, type AdminUser } from './api';
 import { AuditLogPage } from './pages/AuditLogPage';
 import { InvitesPage } from './pages/InvitesPage';
 import { LoginPage } from './pages/LoginPage';
@@ -24,6 +24,13 @@ export function App() {
     api<AdminUser>('GET', '/me')
       .then(setMe)
       .catch(() => setMe(null));
+  }, []);
+
+  // The session can expire while a page is open: go back to the login page then.
+  useEffect(() => {
+    const onLoggedOut = () => setMe(null);
+    window.addEventListener(LOGGED_OUT_EVENT, onLoggedOut);
+    return () => window.removeEventListener(LOGGED_OUT_EVENT, onLoggedOut);
   }, []);
 
   async function logout() {

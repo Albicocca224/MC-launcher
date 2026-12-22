@@ -9,7 +9,11 @@ export const MODPACK_FOLDERS = ['mods', 'config', 'resourcepacks', 'shaderpacks'
 /** The launcher deletes anything in these folders that is not in the manifest. */
 export const STRICT_FOLDERS = ['mods'] as const;
 
-const SEGMENT = /^[A-Za-z0-9._+()\- ]+$/;
+// Letters, digits and the punctuation real mod files use, e.g. "[Let's Do] Vinery & Co.jar".
+// Not allowed: characters Windows forbids in file names (\ : * ? " < > |).
+const SEGMENT = /^[A-Za-z0-9._+()\- [\]'&!,@#~=$%^{};]+$/;
+/** Names Windows treats as devices, with any extension ("con", "nul.txt", ...). */
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
 
 /**
  * Files under "defaults/" are a player's starting settings: "defaults/options.txt" is copied to
@@ -36,5 +40,12 @@ export function isSafeModpackPath(path: string): boolean {
   const parts = path.split('/');
   if (parts.length < 2) return false;
   if (!(MODPACK_FOLDERS as readonly string[]).includes(parts[0]!)) return false;
-  return parts.every((p) => SEGMENT.test(p) && p !== '.' && p !== '..' && p.trim() === p);
+  return parts.every(
+    (p) =>
+      SEGMENT.test(p) &&
+      // Windows drops trailing dots and spaces. This also rejects "." and "..".
+      !p.endsWith('.') &&
+      p.trim() === p &&
+      !WINDOWS_RESERVED.test(p),
+  );
 }

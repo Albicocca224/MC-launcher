@@ -50,11 +50,21 @@ jobs:
             cd ~/mc-launcher/infra
             sed -i 's/^BACKEND_TAG=.*/BACKEND_TAG=$VERSION/' .env
             docker compose pull backend
+            # Save the database before the new version changes its tables (not on a first deploy).
+            if docker compose ps --status running --services | grep -qx backup; then
+              docker compose exec -T backup sh /backup.sh once
+            fi
             docker compose up -d
+            # The scripts are mounted files, so containers only see changes after a restart.
+            docker compose restart caddy backup
+            docker compose up -d --wait --wait-timeout 180 backend
             docker image prune -f
           "
-      - name: Health check
+      - name: Check the public address (HTTPS)
+        # The first deploy can need a minute until Caddy has its certificate.
         run: |
-          sleep 10
-          ssh -i ~/.ssh/id_deploy "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-            "cd ~/mc-launcher/infra && docker compose ps && docker compose exec -T backend wget -qO- http://127.0.0.1:3000/health"
+          ssh -i ~/.ssh/id_deploy "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" '
+            cd ~/mc-launcher/infra
+            domain=$(sed -n "s/^DOMAIN=//p" .env)
+            curl -fsS --retry 12 --retry-delay 5 --retry-all-errors "https://$domain/health"
+          '

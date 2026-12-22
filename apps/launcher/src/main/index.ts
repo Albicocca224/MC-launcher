@@ -145,7 +145,7 @@ handle('game:play', async () => {
             key: 'progress.updatingModpack',
             params: { done: p.doneFiles, total: p.totalFiles },
           },
-          fraction: p.totalFiles ? p.doneFiles / p.totalFiles : 1,
+          fraction: p.fraction,
         }),
     });
     if (removed.length > 0) console.log('Removed files not in the modpack:', removed);

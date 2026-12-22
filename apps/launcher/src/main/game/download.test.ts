@@ -67,4 +67,28 @@ describe('downloadAll', () => {
     ).rejects.toMatchObject({ text: { key: 'error.checksum' } });
     expect(calls).toHaveLength(3); // retried
   });
+
+  it('reports progress inside a big file, by size', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dl-'));
+    const fractions: number[] = [];
+    const fetchFn = (async () =>
+      new Response(
+        new ReadableStream({
+          async start(controller) {
+            for (let i = 0; i < 4; i++) {
+              controller.enqueue(new Uint8Array(25));
+              await new Promise((r) => setTimeout(r, 120));
+            }
+            controller.close();
+          },
+        }),
+      )) as unknown as typeof fetch;
+    await downloadAll([{ url: 'https://s/big', dest: join(dir, 'big'), size: 100 }], {
+      fetchFn,
+      onProgress: (p) => fractions.push(p.fraction),
+    });
+    expect(fractions[0]).toBe(0);
+    expect(fractions.at(-1)).toBe(1);
+    expect(fractions.some((f) => f > 0 && f < 1)).toBe(true);
+  });
 });

@@ -3,6 +3,6 @@
 **/out
 **/release
 .git
-.env
+**/.env
 mods/guard/build
 mods/guard/.gradle
